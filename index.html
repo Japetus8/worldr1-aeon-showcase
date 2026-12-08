@@ -1,0 +1,730 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>World-R1 × AEON 4DGS · 在线实验对照展示</title>
+<style>
+  :root {
+    --bg: #0b0e14;
+    --surface: #131823;
+    --surface2: #1b2232;
+    --border: #283146;
+    --text: #e8edf7;
+    --muted: #94a3b8;
+    --accent: #3b82f6;
+    --accent-soft: rgba(59, 130, 246, 0.16);
+    --green: #22c55e;
+    --green-soft: rgba(34, 197, 94, 0.14);
+    --amber: #f59e0b;
+    --purple: #a855f7;
+    --red: #ef4444;
+    --radius: 12px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--text); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; line-height: 1.5; }
+  a { color: #60a5fa; text-decoration: none; }
+
+  /* Header & Tabs */
+  header {
+    position: sticky; top: 0; z-index: 50;
+    background: rgba(11, 14, 20, 0.92); backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--border);
+  }
+  .header-inner { max-width: 1600px; margin: 0 auto; padding: 12px 18px 0; }
+  .brand-row { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+  .brand-title { font-size: 18px; font-weight: 700; letter-spacing: 0.2px; display: flex; align-items: center; gap: 10px; }
+  .brand-pill { font-size: 11.5px; font-weight: 600; padding: 2px 9px; border-radius: 999px; background: var(--accent-soft); color: #93c5fd; border: 1px solid rgba(59,130,246,0.3); }
+  .brand-meta { font-size: 12px; color: var(--muted); }
+  .tabs { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; padding-bottom: 0; }
+  .tabs::-webkit-scrollbar { display: none; }
+  .tab-btn {
+    border: none; background: transparent; color: var(--muted);
+    padding: 9px 14px; font-size: 13.5px; font-weight: 600; cursor: pointer;
+    border-bottom: 2px solid transparent; white-space: nowrap; transition: all 0.15s;
+    border-radius: 8px 8px 0 0;
+  }
+  .tab-btn:hover { color: var(--text); background: rgba(255,255,255,0.03); }
+  .tab-btn.active { color: #fff; border-bottom-color: var(--accent); background: rgba(59,130,246,0.08); }
+
+  main { max-width: 1600px; margin: 0 auto; padding: 18px 18px 60px; }
+
+  /* Cards & Tables */
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px 18px; margin-bottom: 16px; }
+  .card h2 { margin: 0 0 10px; font-size: 16px; font-weight: 700; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+  .card p.desc { margin: 0 0 12px; font-size: 13px; color: var(--muted); }
+
+  .setup-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; margin-top: 10px; }
+  .stat-tile { background: var(--surface2); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; }
+  .stat-tile .k { font-size: 11.5px; color: var(--muted); margin-bottom: 2px; }
+  .stat-tile .v { font-size: 14px; font-weight: 700; color: var(--text); }
+
+  .table-wrap { overflow-x: auto; border-radius: 8px; border: 1px solid var(--border); }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { padding: 8px 11px; text-align: right; border-bottom: 1px solid var(--border); white-space: nowrap; }
+  th { background: var(--surface2); color: #cbd5e1; font-weight: 600; }
+  th:first-child, td:first-child { text-align: left; position: sticky; left: 0; background: var(--surface); z-index: 1; }
+  th:first-child { background: var(--surface2); z-index: 2; }
+  tr:last-child td { border-bottom: none; }
+  td.best { color: #4ade80; font-weight: 700; background: var(--green-soft); }
+
+  .seg-bar { display: inline-flex; background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 2px; gap: 2px; }
+  .seg-btn { border: none; background: transparent; color: var(--muted); padding: 4px 10px; font-size: 12px; font-weight: 600; border-radius: 6px; cursor: pointer; }
+  .seg-btn.active { background: var(--accent); color: #fff; }
+
+  .jump-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; margin-top: 10px; }
+  .jump-card {
+    background: var(--surface2); border: 1px solid var(--border); border-radius: 10px; padding: 13px 14px;
+    cursor: pointer; transition: all 0.15s; text-align: left;
+  }
+  .jump-card:hover { border-color: var(--accent); transform: translateY(-1px); background: #212b40; }
+  .jump-card .jt { font-size: 14px; font-weight: 700; color: #fff; margin-bottom: 4px; }
+  .jump-card .jd { font-size: 12px; color: var(--muted); }
+
+  /* Comparison Workspace Layout */
+  .viewer-layout { display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: 16px; align-items: start; }
+  @media (max-width: 960px) { .viewer-layout { grid-template-columns: 1fr; } }
+
+  .sidebar {
+    background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+    padding: 12px; position: sticky; top: 96px; max-height: calc(100vh - 116px); display: flex; flex-direction: column; gap: 10px;
+  }
+  @media (max-width: 960px) { .sidebar { position: static; max-height: 260px; } }
+  .search-input {
+    width: 100%; background: var(--bg); border: 1px solid var(--border); color: var(--text);
+    border-radius: 8px; padding: 7px 10px; font-size: 12.5px; outline: none;
+  }
+  .search-input:focus { border-color: var(--accent); }
+  .case-list { overflow-y: auto; display: flex; flex-direction: column; gap: 4px; padding-right: 2px; }
+  .case-item {
+    width: 100%; text-align: left; background: transparent; border: 1px solid transparent;
+    border-radius: 8px; padding: 7px 9px; color: var(--text); cursor: pointer;
+    display: flex; flex-direction: column; gap: 2px; transition: all 0.12s;
+  }
+  .case-item:hover { background: var(--surface2); }
+  .case-item.active { background: var(--accent-soft); border-color: rgba(59,130,246,0.5); }
+  .case-item .ci-top { display: flex; justify-content: space-between; align-items: center; font-size: 12.5px; font-weight: 600; }
+  .case-item .ci-sub { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tag-mini { font-size: 10.5px; padding: 1px 6px; border-radius: 999px; background: var(--surface2); color: var(--muted); }
+  .tag-mini.dyn { background: rgba(245,158,11,0.16); color: #fbbf24; }
+  .tag-mini.pos { background: var(--green-soft); color: #4ade80; }
+  .tag-mini.neg { background: rgba(239,68,68,0.14); color: #f87171; }
+
+  /* Stage */
+  .stage { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+  .prompt-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 12px 15px; }
+  .prompt-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+  .prompt-id { font-size: 15px; font-weight: 700; display: flex; align-items: center; gap: 8px; }
+  .prompt-zh { font-size: 13px; color: #cbd5e1; display: flex; flex-wrap: wrap; gap: 14px; margin-bottom: 6px; }
+  .prompt-zh strong { color: #93c5fd; }
+  .prompt-en { font-size: 12px; color: var(--muted); line-height: 1.5; max-height: 62px; overflow-y: auto; }
+
+  .toolbar {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+    padding: 8px 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+  }
+  .btn {
+    background: var(--surface2); color: var(--text); border: 1px solid var(--border);
+    border-radius: 8px; padding: 6px 11px; font-size: 12.5px; font-weight: 600; cursor: pointer;
+    transition: all 0.12s;
+  }
+  .btn:hover { border-color: var(--accent); background: #243049; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn.active { border-color: var(--accent); color: #93c5fd; background: var(--accent-soft); }
+  .scrubber { flex: 1; min-width: 140px; accent-color: var(--accent); }
+  .time-txt { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; min-width: 74px; text-align: right; }
+
+  .model-checks { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 8px 12px; }
+  .mcheck {
+    display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 600;
+    padding: 4px 10px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface2); cursor: pointer; user-select: none;
+  }
+  .mcheck input { accent-color: var(--accent); margin: 0; }
+
+  /* Video Grid */
+  .vgrid { display: grid; gap: 12px; }
+  .vgrid.cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .vgrid.cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .vgrid.cols-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  @media (min-width: 1380px) { .vgrid.cols-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+  @media (max-width: 780px) { .vgrid.cols-2, .vgrid.cols-3, .vgrid.cols-4 { grid-template-columns: 1fr; } }
+
+  .vcard { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; display: flex; flex-direction: column; }
+  .vhead { padding: 8px 11px; background: var(--surface2); border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+  .vtitle { font-size: 13.5px; font-weight: 700; display: flex; align-items: center; gap: 7px; }
+  .cdot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; flex-shrink: 0; }
+  .vwrap { position: relative; background: #000; aspect-ratio: 832 / 480; width: 100%; }
+  .vwrap video { width: 100%; height: 100%; object-fit: contain; display: block; }
+  .vmetrics { padding: 9px 11px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; font-size: 11.5px; }
+  .mcell { background: var(--bg); border: 1px solid var(--border); border-radius: 7px; padding: 5px 7px; }
+  .mcell .mk { color: var(--muted); font-size: 10.5px; }
+  .mcell .mv { font-weight: 700; font-variant-numeric: tabular-nums; margin-top: 1px; }
+  .mcell.best { border-color: rgba(34,197,94,0.45); background: var(--green-soft); }
+  .mcell.best .mv { color: #4ade80; }
+  .vnote { padding: 8px 11px; font-size: 12px; color: #cbd5e1; border-top: 1px solid var(--border); background: rgba(255,255,255,0.015); }
+  .vnote .status-tag { display: inline-block; font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 999px; background: rgba(245,158,11,0.16); color: #fbbf24; margin-right: 6px; }
+
+  .loading { text-align: center; padding: 60px 20px; color: var(--muted); font-size: 14px; }
+  .footnote { font-size: 12px; color: var(--muted); margin-top: 10px; line-height: 1.6; }
+</style>
+</head>
+<body>
+<header>
+  <div class="header-inner">
+    <div class="brand-row">
+      <div class="brand-title">
+        <span>World-R1 × AEON 4DGS · 实验对照在线展示</span>
+        <span class="brand-pill">284 段同步视频 · 全指标对照</span>
+      </div>
+      <div class="brand-meta" id="headerMeta">Wan2.1-T2V-1.3B · 832×480 · 81帧 16fps · 50步 CFG 5</div>
+    </div>
+    <nav class="tabs" id="tabBar"></nav>
+  </div>
+</header>
+
+<main id="app">
+  <div class="loading">正在加载实验数据与指标索引...</div>
+</main>
+
+<script>
+let DATA = null;
+
+const TABS = [
+  { id: "overview", label: "📊 实验总览与指标" },
+  { id: "step50", label: "Step 50 · AEON50 / Wan / DA3-50" },
+  { id: "step100", label: "Step 100 · AEON100 / Wan / DA3-100" },
+  { id: "evolution", label: "AEON 演进 · Wan / 50 / 100 / 150" },
+  { id: "custom", label: "🎛️ 6 模型自由同屏" },
+  { id: "occlusion", label: "🚧 遮挡再现专项" },
+];
+
+const STATE = {
+  tab: "overview",
+  overviewSplit: "all24",     // all24 | reg12 | dyn12
+  step50Subset: "reg36",      // reg36 | dyn12
+  splitFilter: "all",         // all | dynamic | regular
+  occMode: "moving",          // moving | fixed
+  customModels: ["wan-base", "aeon50", "aeon100", "aeon150"],
+  selectedCaseId: null,
+  search: "",
+  playing: true,
+  rate: 1.0,
+};
+
+const fmt = (v, d = 4) => (v === null || v === undefined || Number.isNaN(v)) ? "—" : Number(v).toFixed(d);
+
+async function boot() {
+  const res = await fetch("data.json");
+  DATA = await res.json();
+  document.getElementById("headerMeta").textContent =
+    `Wan2.1-T2V-1.3B · 832×480 · 81帧 16fps · 50步 CFG 5 · 更新于 ${DATA.updated_at}`;
+  parseHash();
+  window.addEventListener("hashchange", () => { parseHash(); render(); });
+  render();
+}
+
+function parseHash() {
+  const raw = (location.hash || "").replace(/^#/, "");
+  if (!raw) return;
+  const parts = raw.split("/");
+  if (TABS.some(t => t.id === parts[0])) STATE.tab = parts[0];
+  if (parts[1]) STATE.selectedCaseId = decodeURIComponent(parts[1]);
+}
+
+function setTab(tabId, caseId = null) {
+  STATE.tab = tabId;
+  if (caseId) STATE.selectedCaseId = caseId;
+  else STATE.selectedCaseId = null;
+  STATE.search = "";
+  location.hash = caseId ? `#${tabId}/${encodeURIComponent(caseId)}` : `#${tabId}`;
+  render();
+}
+
+function renderTabs() {
+  const bar = document.getElementById("tabBar");
+  bar.innerHTML = TABS.map(t =>
+    `<button class="tab-btn ${STATE.tab === t.id ? "active" : ""}" onclick="setTab('${t.id}')">${t.label}</button>`
+  ).join("");
+}
+
+function buildSummaryTable(tableObj, modelKeys, metricDefs) {
+  const headers = modelKeys.map(k => {
+    const m = DATA.models_meta[k];
+    return `<th><span class="cdot" style="background:${m.color};margin-right:5px;"></span>${m.label}</th>`;
+  }).join("");
+
+  const rows = metricDefs.map(def => {
+    const vals = modelKeys.map(k => tableObj[k] ? tableObj[k][def.key] : null);
+    const valid = vals.filter(v => v !== null && v !== undefined);
+    const bestVal = valid.length ? (def.lower ? Math.min(...valid) : Math.max(...valid)) : null;
+    const cells = vals.map(v => {
+      const isBest = bestVal !== null && v !== null && v !== undefined && Math.abs(v - bestVal) < 1e-6;
+      const txt = v === null || v === undefined ? "—" : `${Number(v).toFixed(def.dec)}${def.unit || ""}`;
+      return `<td class="${isBest ? "best" : ""}">${txt}</td>`;
+    }).join("");
+    return `<tr><td>${def.label}</td>${cells}</tr>`;
+  }).join("");
+
+  return `<div class="table-wrap"><table><thead><tr><th>指标</th>${headers}</tr></thead><tbody>${rows}</tbody></table></div>`;
+}
+
+function renderOverview() {
+  const s = DATA.summaries;
+  const splitKey = STATE.overviewSplit === "all24" ? "all24_6models"
+                 : STATE.overviewSplit === "reg12" ? "reg12_6models" : "dyn12_6models";
+  const splitName = STATE.overviewSplit === "all24" ? "全部 24 例（常规 12 + 动态 12）"
+                  : STATE.overviewSplit === "reg12" ? "常规 12 例" : "动态 12 例";
+
+  const coreDefs = [
+    { key: "psnr_db", label: "指定相机 PSNR ↑ (dB)", dec: 2 },
+    { key: "ssim", label: "指定相机 SSIM ↑", dec: 4 },
+    { key: "lpips", label: "指定相机 LPIPS ↓", dec: 4, lower: true },
+    { key: "score_reconstruction", label: "重建奖励 (1-LPIPS) ↑", dec: 4 },
+    { key: "score_meta_view", label: "新视角 Qwen 奖励 ↑", dec: 4 },
+    { key: "score_trajectory_alignment", label: "相机轨迹对齐 ↑", dec: 4 },
+    { key: "reward_3d", label: "几何总奖励 (3D) ↑", dec: 4 },
+    { key: "reward_general", label: "HPSv2.1 画质奖励 ↑", dec: 4 },
+    { key: "reward_total", label: "总奖励 ↑", dec: 4 },
+  ];
+
+  const physDefs = [
+    { key: "mvcs8_5", label: "VGGT-1B 跨视角深度一致 MVCS (8帧 5%) ↑", dec: 2, unit: "%" },
+    { key: "mvcs16_5", label: "VGGT-1B 跨视角深度一致 MVCS (16帧 5%) ↑", dec: 2, unit: "%" },
+    { key: "static_psnr", label: "AEON 静态背景重渲染 PSNR ↑ (dB)", dec: 2 },
+    { key: "static_ssim", label: "AEON 静态背景重渲染 SSIM ↑", dec: 4 },
+    { key: "r_persist", label: "AEON 4D 反短寿命持久化 R_persist ↑", dec: 4 },
+    { key: "nonshort_pct", label: "非短寿命高斯占比 ↑", dec: 1, unit: "%" },
+    { key: "r_flow_align", label: "4D–2D 物理光流一致性 R_flow_align ↑", dec: 4 },
+    { key: "r_mot_v2", label: "物理动态指标 R_mot v2 ↑", dec: 4 },
+    { key: "rgb_res_flow", label: "2D DIS 残差光流幅值 (px)", dec: 2 },
+  ];
+
+  const humanModels = ["wan-base", "da3100", "aeon100", "aeon150"];
+  const humanRows = [
+    { key: "all_motion", label: "全部 24 组 · 主体运动质量 (1–5) ↑" },
+    { key: "all_geometry", label: "全部 24 组 · 3D 几何与镜头 (1–5) ↑" },
+    { key: "all_overall", label: "全部 24 组 · 综合观感偏好 (1–5) ↑" },
+    { key: "dyn_motion", label: "动态 12 组 · 主体运动质量 (1–5) ↑" },
+    { key: "dyn_overall", label: "动态 12 组 · 综合观感偏好 (1–5) ↑" },
+    { key: "reg_geometry", label: "常规 12 组 · 3D 几何与镜头 (1–5) ↑" },
+    { key: "reg_overall", label: "常规 12 组 · 综合观感偏好 (1–5) ↑" },
+  ].map(def => {
+    const vals = humanModels.map(m => s.human_blind_24[m]?.[def.key]);
+    const valid = vals.filter(v => v !== null && v !== undefined);
+    const best = valid.length ? Math.max(...valid) : null;
+    return `<tr><td>${def.label}</td>${vals.map(v => {
+      const b = best !== null && v !== null && Math.abs(v - best) < 1e-6;
+      return `<td class="${b ? "best" : ""}">${fmt(v, 2)}</td>`;
+    }).join("")}</tr>`;
+  }).join("");
+
+  return `
+    <div class="card">
+      <h2>项目实验配置与快速导航</h2>
+      <p class="desc">本页面汇总 World-R1（静态 DA3 3DGS 奖励）与 AEON（Latent 原生动态 4DGS 奖励）在 Wan2.1-T2V-1.3B 上全部配对对照实验的在线同步视频与定量指标，无需下载压缩包即可在手机或电脑端逐组对比。</p>
+      <div class="setup-grid">
+        <div class="stat-tile"><div class="k">基础生成器与采样</div><div class="v">Wan2.1-T2V-1.3B · 832×480 · 81帧 16fps</div></div>
+        <div class="stat-tile"><div class="k">统一评测裁判</div><div class="v">冻结 DA3-GIANT + Qwen3-VL + HPSv2.1</div></div>
+        <div class="stat-tile"><div class="k">第三方几何与物理指标</div><div class="v">VGGT-1B MVCS + AEON 4D 离线物理探测</div></div>
+        <div class="stat-tile"><div class="k">收录独立视频数</div><div class="v">284 段 H.264（支持秒开与同步拖动）</div></div>
+      </div>
+      <div class="jump-grid">
+        <div class="jump-card" onclick="setTab('step50')">
+          <div class="jt">Step 50：AEON-50 vs Wan vs DA3-50 →</div>
+          <div class="jd">rank 16 阶段对照：常规 36 例全量 + 动态 12 例（共 48 组）</div>
+        </div>
+        <div class="jump-card" onclick="setTab('step100')">
+          <div class="jt">Step 100：AEON-100 vs Wan vs DA3-100 →</div>
+          <div class="jd">rank 32 配对对照：24 组（常规 12 + 动态 12），含 VGGT-1B MVCS</div>
+        </div>
+        <div class="jump-card" onclick="setTab('evolution')">
+          <div class="jt">AEON 演进：Wan → 50 → 100 → 150 →</div>
+          <div class="jd">24 组四列同步播放，直观观察 0→50→100 及纯 HPS 解耦续训至 150 步变化</div>
+        </div>
+        <div class="jump-card" onclick="setTab('occlusion')">
+          <div class="jt">遮挡再现专项对照（17 组）→</div>
+          <div class="jd">固定机位 8 组 + 移动镜头多种子 9 组（含逐条遮挡帧级观察记录）</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>
+        <span>一、全模型 24 例核心指标对比（${splitName}）</span>
+        <div class="seg-bar">
+          <button class="seg-btn ${STATE.overviewSplit === "all24" ? "active" : ""}" onclick="STATE.overviewSplit='all24';render()">全部 24</button>
+          <button class="seg-btn ${STATE.overviewSplit === "reg12" ? "active" : ""}" onclick="STATE.overviewSplit='reg12';render()">常规 12</button>
+          <button class="seg-btn ${STATE.overviewSplit === "dyn12" ? "active" : ""}" onclick="STATE.overviewSplit='dyn12';render()">动态 12</button>
+        </div>
+      </h2>
+      <p class="desc">同提示词、同相机条件、同初始噪声配对生成，统一由冻结 DA3-GIANT + Qwen3-VL + HPSv2.1 评测。绿底标注同行最优值。</p>
+      ${buildSummaryTable(s[splitKey], ["wan-base", "da350", "aeon50", "da3100", "aeon100", "aeon150"], coreDefs)}
+    </div>
+
+    <div class="card">
+      <h2>二、Step 50（rank 16）enhanced/test 36 例全量对比（Wan vs DA3-50 vs AEON-50）</h2>
+      <p class="desc">World-R1 enhanced/test 留出前 36 条提示词，AEON-50 指定相机 PSNR 相对 DA3-50 提升 +1.38 dB（26 胜 10 负）。</p>
+      ${buildSummaryTable(s.step50_reg36, ["wan-base", "da350", "aeon50"], coreDefs)}
+    </div>
+
+    <div class="card">
+      <h2>
+        <span>三、第三方几何（VGGT-1B MVCS）与 AEON 4D 物理分解指标（${splitName}）</span>
+      </h2>
+      <p class="desc">动态 12 组上，AEON-100 在第三方 VGGT-1B 跨视角深度一致性（84.30% vs DA3-100 的 77.81%）、反短寿命持久化与 4D–2D 光流一致性均显著领先 DA3-100；而 AEON-150 纯 HPS 解耦续训后 2D 残差光流进一步下滑（1.53 → 1.39 px）。</p>
+      ${buildSummaryTable(s[splitKey], ["wan-base", "da3100", "aeon100", "aeon150"], physDefs)}
+    </div>
+
+    <div class="card">
+      <h2>四、24 组匿名四选人眼盲评汇总（1–5 分）</h2>
+      <p class="desc">全部 24 组留出集（每组 A/B/C/D 随机打乱）的真实盲评揭盲均值，用于指导下一阶段奖励权重校准。</p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>人眼盲评维度</th>
+              ${humanModels.map(k => `<th><span class="cdot" style="background:${DATA.models_meta[k].color};margin-right:5px;"></span>${DATA.models_meta[k].label}</th>`).join("")}
+            </tr>
+          </thead>
+          <tbody>${humanRows}</tbody>
+        </table>
+      </div>
+    </div>
+  `;
+}
+
+function getActiveDataset() {
+  if (STATE.tab === "step50") {
+    const base = STATE.step50Subset === "reg36"
+      ? [...DATA.heldout24.filter(c => c.split === "regular"), ...DATA.step50_extra]
+      : DATA.heldout24.filter(c => c.split === "dynamic");
+    return {
+      cases: base,
+      models: ["wan-base", "da350", "aeon50"],
+      deltaPair: ["aeon50", "da350"],
+      type: "metrics",
+    };
+  }
+  if (STATE.tab === "step100") {
+    const base = DATA.heldout24.filter(c => STATE.splitFilter === "all" || c.split === STATE.splitFilter);
+    return {
+      cases: base,
+      models: ["wan-base", "da3100", "aeon100"],
+      deltaPair: ["aeon100", "da3100"],
+      type: "metrics",
+    };
+  }
+  if (STATE.tab === "evolution") {
+    const base = DATA.heldout24.filter(c => STATE.splitFilter === "all" || c.split === STATE.splitFilter);
+    return {
+      cases: base,
+      models: ["wan-base", "aeon50", "aeon100", "aeon150"],
+      deltaPair: ["aeon150", "aeon100"],
+      type: "metrics",
+    };
+  }
+  if (STATE.tab === "custom") {
+    const base = DATA.heldout24.filter(c => STATE.splitFilter === "all" || c.split === STATE.splitFilter);
+    const ms = STATE.customModels.length ? STATE.customModels : ["wan-base", "aeon100"];
+    return {
+      cases: base,
+      models: ms,
+      deltaPair: ms.length >= 2 ? [ms[ms.length - 1], ms[0]] : null,
+      type: "metrics",
+    };
+  }
+  if (STATE.tab === "occlusion") {
+    const base = STATE.occMode === "moving" ? DATA.occ_moving : DATA.occ_fixed;
+    return {
+      cases: base,
+      models: ["wan-base", "da350", "aeon50", "aeon100"],
+      deltaPair: null,
+      type: "occlusion",
+    };
+  }
+  return null;
+}
+
+function renderViewer() {
+  const ds = getActiveDataset();
+  let cases = ds.cases;
+  const q = STATE.search.trim().toLowerCase();
+  if (q) {
+    cases = cases.filter(c =>
+      c.id.toLowerCase().includes(q) ||
+      (c.prompt || "").toLowerCase().includes(q) ||
+      (c.subject_motion_zh || "").toLowerCase().includes(q) ||
+      (c.scene_zh || "").toLowerCase().includes(q)
+    );
+  }
+  if (!cases.length) {
+    return `<div class="card">未找到匹配样例，请清空搜索词。<button class="btn" onclick="STATE.search='';render()">重置筛选</button></div>`;
+  }
+  let cur = cases.find(c => c.id === STATE.selectedCaseId) || cases[0];
+  STATE.selectedCaseId = cur.id;
+  const curIdx = cases.findIndex(c => c.id === cur.id);
+
+  // Filter bar inside sidebar
+  let filterBar = "";
+  if (STATE.tab === "step50") {
+    filterBar = `<div class="seg-bar" style="width:100%;display:flex;">
+      <button class="seg-btn ${STATE.step50Subset === "reg36" ? "active" : ""}" style="flex:1" onclick="STATE.step50Subset='reg36';STATE.selectedCaseId=null;render()">常规 36 例</button>
+      <button class="seg-btn ${STATE.step50Subset === "dyn12" ? "active" : ""}" style="flex:1" onclick="STATE.step50Subset='dyn12';STATE.selectedCaseId=null;render()">动态 12 例</button>
+    </div>`;
+  } else if (STATE.tab === "occlusion") {
+    filterBar = `<div class="seg-bar" style="width:100%;display:flex;">
+      <button class="seg-btn ${STATE.occMode === "moving" ? "active" : ""}" style="flex:1" onclick="STATE.occMode='moving';STATE.selectedCaseId=null;render()">移动镜头 9 组</button>
+      <button class="seg-btn ${STATE.occMode === "fixed" ? "active" : ""}" style="flex:1" onclick="STATE.occMode='fixed';STATE.selectedCaseId=null;render()">固定机位 8 组</button>
+    </div>`;
+  } else {
+    filterBar = `<div class="seg-bar" style="width:100%;display:flex;">
+      <button class="seg-btn ${STATE.splitFilter === "all" ? "active" : ""}" style="flex:1" onclick="STATE.splitFilter='all';render()">全部 24</button>
+      <button class="seg-btn ${STATE.splitFilter === "dynamic" ? "active" : ""}" style="flex:1" onclick="STATE.splitFilter='dynamic';render()">动态 12</button>
+      <button class="seg-btn ${STATE.splitFilter === "regular" ? "active" : ""}" style="flex:1" onclick="STATE.splitFilter='regular';render()">常规 12</button>
+    </div>`;
+  }
+
+  // Case list items
+  const listHtml = cases.map(c => {
+    let badge = "";
+    if (ds.type === "metrics" && ds.deltaPair) {
+      const a = c.models[ds.deltaPair[0]]?.metrics?.psnr_db;
+      const b = c.models[ds.deltaPair[1]]?.metrics?.psnr_db;
+      if (a != null && b != null) {
+        const d = a - b;
+        badge = `<span class="tag-mini ${d >= 0 ? "pos" : "neg"}">${d >= 0 ? "+" : ""}${d.toFixed(1)}dB</span>`;
+      }
+    } else if (c.scene_zh || c.scene) {
+      badge = `<span class="tag-mini dyn">${c.scene_zh || c.scene}</span>`;
+    }
+    const sub = c.subject_motion_zh || c.camera_motion_zh || (c.prompt || "").slice(0, 42);
+    return `
+      <button class="case-item ${c.id === cur.id ? "active" : ""}" onclick="selectCase('${c.id}')">
+        <div class="ci-top"><span>${c.id}</span>${badge}</div>
+        <div class="ci-sub">${sub}</div>
+      </button>`;
+  }).join("");
+
+  // Optional custom model checkboxes
+  let customBar = "";
+  if (STATE.tab === "custom") {
+    const allM = ["wan-base", "da350", "aeon50", "da3100", "aeon100", "aeon150"];
+    customBar = `<div class="model-checks">
+      <span style="font-size:12px;color:var(--muted);margin-right:4px;">选择同屏模型：</span>
+      ${allM.map(mk => {
+        const meta = DATA.models_meta[mk];
+        const checked = STATE.customModels.includes(mk) ? "checked" : "";
+        return `<label class="mcheck"><input type="checkbox" ${checked} onchange="toggleCustomModel('${mk}')"><span class="cdot" style="background:${meta.color}"></span>${meta.label}</label>`;
+      }).join("")}
+    </div>`;
+  }
+
+  // Per-case best metrics across visible models
+  const metricDefs = [
+    { key: "psnr_db", label: "PSNR ↑", dec: 2, unit: "dB" },
+    { key: "ssim", label: "SSIM ↑", dec: 3 },
+    { key: "lpips", label: "LPIPS ↓", dec: 3, lower: true },
+    { key: "score_meta_view", label: "新视角 ↑", dec: 3 },
+    { key: "reward_general", label: "HPS ↑", dec: 3 },
+    { key: "reward_total", label: "总奖励 ↑", dec: 3 },
+  ];
+  const visibleModels = ds.models.filter(mk => cur.models[mk]);
+  const hasMvcs = visibleModels.some(mk => cur.models[mk]?.metrics?.mvcs8_5 != null);
+  const hasPhys = visibleModels.some(mk => cur.models[mk]?.metrics?.r_flow_align != null);
+  const hasHuman = visibleModels.some(mk => cur.models[mk]?.metrics?.human != null);
+
+  const extraDefs = [];
+  if (hasMvcs) extraDefs.push({ key: "mvcs8_5", label: "MVCS(5%) ↑", dec: 1, unit: "%" });
+  if (hasPhys) extraDefs.push({ key: "r_flow_align", label: "4D流一致 ↑", dec: 3 });
+  if (hasPhys) extraDefs.push({ key: "rgb_res_flow", label: "2D光流", dec: 2, unit: "px" });
+  const cardMetricDefs = [...metricDefs, ...extraDefs];
+
+  const bestMap = {};
+  if (ds.type === "metrics") {
+    cardMetricDefs.forEach(def => {
+      const vals = visibleModels.map(mk => cur.models[mk]?.metrics?.[def.key]).filter(v => v != null);
+      if (vals.length >= 2) bestMap[def.key] = def.lower ? Math.min(...vals) : Math.max(...vals);
+    });
+  }
+
+  const colClass = visibleModels.length <= 2 ? "cols-2" : (visibleModels.length === 3 ? "cols-3" : "cols-4");
+  const cardsHtml = visibleModels.map(mk => {
+    const meta = DATA.models_meta[mk];
+    const entry = cur.models[mk];
+    let bodyHtml = "";
+    if (ds.type === "metrics") {
+      const m = entry.metrics || {};
+      const cells = cardMetricDefs.map(def => {
+        const v = m[def.key];
+        const isBest = bestMap[def.key] !== undefined && v != null && Math.abs(v - bestMap[def.key]) < 1e-6;
+        const txt = v == null ? "—" : `${Number(v).toFixed(def.dec)}${def.unit || ""}`;
+        return `<div class="mcell ${isBest ? "best" : ""}"><div class="mk">${def.label}</div><div class="mv">${txt}</div></div>`;
+      }).join("");
+      let humanBar = "";
+      if (m.human) {
+        const tags = (m.human.tags || []).length ? ` · 标签: ${m.human.tags.join(", ")}` : "";
+        humanBar = `<div class="vnote">人眼盲评：运动 <b>${m.human.motion}</b> / 几何 <b>${m.human.geometry}</b> / 综合 <b>${m.human.overall}</b>${tags}</div>`;
+      }
+      bodyHtml = `<div class="vmetrics">${cells}</div>${humanBar}`;
+    } else {
+      const st = entry.status ? `<span class="status-tag">${entry.status}</span>` : "";
+      const note = entry.note || (STATE.occMode === "fixed" ? "固定机位 81 帧遮挡再现对照（0–80 帧）" : "");
+      bodyHtml = `<div class="vnote">${st}${note}</div>`;
+    }
+    return `
+      <div class="vcard">
+        <div class="vhead">
+          <div class="vtitle"><span class="cdot" style="background:${meta.color}"></span>${meta.label}</div>
+          <a href="${entry.video}" target="_blank" style="font-size:11.5px;color:var(--muted);">独立打开 ↗</a>
+        </div>
+        <div class="vwrap">
+          <video class="sync-vid" src="${entry.video}" loop muted playsinline autoplay preload="auto"></video>
+        </div>
+        ${bodyHtml}
+      </div>`;
+  }).join("");
+
+  const zhMeta = [];
+  if (cur.camera_motion_zh) zhMeta.push(`<span><strong>预期运镜：</strong>${cur.camera_motion_zh}</span>`);
+  if (cur.subject_motion_zh) zhMeta.push(`<span><strong>预期主体动作：</strong>${cur.subject_motion_zh}</span>`);
+  if (cur.scene_zh) zhMeta.push(`<span><strong>遮挡场景：</strong>${cur.scene_zh}</span>`);
+
+  return `
+    <div class="viewer-layout">
+      <aside class="sidebar">
+        ${filterBar}
+        <input class="search-input" placeholder="搜索 ID / 关键词..." value="${STATE.search.replace(/"/g, '&quot;')}" oninput="STATE.search=this.value;render()">
+        <div class="case-list">${listHtml}</div>
+      </aside>
+      <section class="stage">
+        ${customBar}
+        <div class="prompt-card">
+          <div class="prompt-header">
+            <div class="prompt-id">
+              <span>${cur.id}</span>
+              <span class="tag-mini ${cur.split === "dynamic" ? "dyn" : ""}">${curIdx + 1} / ${cases.length}</span>
+              ${cur.seed ? `<span class="tag-mini">seed ${cur.seed}</span>` : ""}
+            </div>
+            <div style="display:flex;gap:6px;">
+              <button class="btn" onclick="stepCase(-1)">← 上一组</button>
+              <button class="btn primary" onclick="stepCase(1)">下一组 →</button>
+            </div>
+          </div>
+          ${zhMeta.length ? `<div class="prompt-zh">${zhMeta.join("")}</div>` : ""}
+          <div class="prompt-en">${cur.prompt || ""}</div>
+        </div>
+
+        <div class="toolbar">
+          <button id="playToggleBtn" class="btn primary" onclick="togglePlay()">暂停 (Space)</button>
+          <button class="btn" onclick="restartVids()">同步重播 (R)</button>
+          <button class="btn ${STATE.rate === 0.5 ? "active" : ""}" onclick="setRate(0.5)">0.5×</button>
+          <button class="btn ${STATE.rate === 1.0 ? "active" : ""}" onclick="setRate(1.0)">1.0×</button>
+          <input id="masterScrub" class="scrubber" type="range" min="0" max="1000" value="0" oninput="seekAll(this.value)">
+          <span id="timeTxt" class="time-txt">0.0s / 5.0s</span>
+        </div>
+
+        <div class="vgrid ${colClass}">${cardsHtml}</div>
+        <div class="footnote">快捷键：<code>Space</code> 同步播放/暂停 · <code>R</code> 同步归零重播 · <code>← / →</code> 切换上一组/下一组。每次仅加载当前样例的 3–4 段视频，节省移动端流量。</div>
+      </section>
+    </div>
+  `;
+}
+
+function selectCase(id) {
+  STATE.selectedCaseId = id;
+  location.hash = `#${STATE.tab}/${encodeURIComponent(id)}`;
+  render();
+}
+
+function stepCase(delta) {
+  const ds = getActiveDataset();
+  if (!ds) return;
+  let cases = ds.cases;
+  const q = STATE.search.trim().toLowerCase();
+  if (q) {
+    cases = cases.filter(c =>
+      c.id.toLowerCase().includes(q) || (c.prompt || "").toLowerCase().includes(q) ||
+      (c.subject_motion_zh || "").toLowerCase().includes(q)
+    );
+  }
+  if (!cases.length) return;
+  const idx = cases.findIndex(c => c.id === STATE.selectedCaseId);
+  const next = (idx + delta + cases.length) % cases.length;
+  selectCase(cases[next].id);
+}
+
+function toggleCustomModel(mk) {
+  const idx = STATE.customModels.indexOf(mk);
+  if (idx >= 0) {
+    if (STATE.customModels.length > 1) STATE.customModels.splice(idx, 1);
+  } else {
+    STATE.customModels.push(mk);
+  }
+  // Keep logical order
+  const order = ["wan-base", "da350", "aeon50", "da3100", "aeon100", "aeon150"];
+  STATE.customModels.sort((a, b) => order.indexOf(a) - order.indexOf(b));
+  render();
+}
+
+function getVids() { return Array.from(document.querySelectorAll("video.sync-vid")); }
+function togglePlay() {
+  STATE.playing = !STATE.playing;
+  getVids().forEach(v => STATE.playing ? v.play().catch(() => {}) : v.pause());
+  const btn = document.getElementById("playToggleBtn");
+  if (btn) btn.textContent = STATE.playing ? "暂停 (Space)" : "播放 (Space)";
+}
+function restartVids() {
+  getVids().forEach(v => { v.currentTime = 0; if (STATE.playing) v.play().catch(() => {}); });
+}
+function setRate(r) {
+  STATE.rate = r;
+  getVids().forEach(v => { v.playbackRate = r; });
+  render();
+}
+function seekAll(val) {
+  getVids().forEach(v => { if (v.duration) v.currentTime = (val / 1000) * v.duration; });
+}
+
+function wireSyncVideos() {
+  const vids = getVids();
+  if (!vids.length) return;
+  vids.forEach(v => {
+    v.playbackRate = STATE.rate;
+    if (STATE.playing) v.play().catch(() => {}); else v.pause();
+  });
+  const master = vids[0];
+  master.ontimeupdate = () => {
+    if (!master.duration) return;
+    const sc = document.getElementById("masterScrub");
+    const tt = document.getElementById("timeTxt");
+    if (sc) sc.value = Math.round((master.currentTime / master.duration) * 1000);
+    if (tt) tt.textContent = `${master.currentTime.toFixed(1)}s / ${master.duration.toFixed(1)}s`;
+    // Gentle drift correction for sibling videos (> 0.25s drift)
+    for (let i = 1; i < vids.length; i++) {
+      if (vids[i].readyState >= 2 && Math.abs(vids[i].currentTime - master.currentTime) > 0.25) {
+        vids[i].currentTime = master.currentTime;
+      }
+    }
+  };
+}
+
+function render() {
+  renderTabs();
+  const app = document.getElementById("app");
+  app.innerHTML = STATE.tab === "overview" ? renderOverview() : renderViewer();
+  wireSyncVideos();
+}
+
+document.addEventListener("keydown", (e) => {
+  if (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA") return;
+  if (STATE.tab === "overview") return;
+  if (e.code === "Space") { e.preventDefault(); togglePlay(); }
+  else if (e.key === "r" || e.key === "R") restartVids();
+  else if (e.key === "ArrowRight") stepCase(1);
+  else if (e.key === "ArrowLeft") stepCase(-1);
+});
+
+boot();
+</script>
+</body>
+</html>
