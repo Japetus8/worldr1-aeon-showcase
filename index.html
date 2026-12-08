@@ -163,12 +163,13 @@
   .mcell.best .mv { color: #4ade80; }
   .vnote { padding: 8px 11px; font-size: 12px; color: #cbd5e1; border-top: 1px solid var(--border); background: rgba(255,255,255,0.015); }
   .vnote .status-tag { display: inline-block; font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 999px; background: rgba(245,158,11,0.16); color: #fbbf24; margin-right: 6px; }
-  .train-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 8px; }
-  .train-chip { background: var(--surface); border: 1px solid var(--border); border-radius: 9px; padding: 8px 11px; font-size: 11.5px; line-height: 1.5; }
-  .train-chip .tc-head { font-size: 12.5px; font-weight: 700; display: flex; align-items: center; gap: 6px; margin-bottom: 3px; color: #fff; }
+  .train-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 8px; }
+  .train-chip { background: var(--surface); border: 1px solid var(--border); border-radius: 9px; padding: 7px 10px; font-size: 12px; line-height: 1.45; }
+  .train-chip .tc-head { font-size: 12.5px; font-weight: 700; display: flex; align-items: center; gap: 6px; margin-bottom: 2px; color: #fff; }
   .train-chip .tc-line { color: var(--muted); }
-  .train-chip .tc-line b { color: #cbd5e1; font-weight: 600; }
-  td.wrap-cell { white-space: normal; min-width: 170px; text-align: left; line-height: 1.45; }
+  .common-bar { background: var(--surface2); border: 1px solid var(--border); border-radius: 8px; padding: 7px 12px; font-size: 12px; color: #cbd5e1; margin-bottom: 10px; display: flex; flex-wrap: wrap; gap: 12px; }
+  .common-bar b { color: #93c5fd; }
+  td.wrap-cell { white-space: normal; min-width: 130px; text-align: left; line-height: 1.4; }
   th.left-th { text-align: left; }
 
   .loading { text-align: center; padding: 60px 20px; color: var(--muted); font-size: 14px; }
@@ -180,10 +181,10 @@
   <div class="header-inner">
     <div class="brand-row">
       <div class="brand-title">
-        <span>World-R1 × AEON 4DGS · 实验对照在线展示</span>
-        <span class="brand-pill">284 段同步视频 · 全指标对照</span>
+        <span>World-R1 × AEON 4DGS</span>
+        <span class="brand-pill">284 视频 · 全指标对照</span>
       </div>
-      <div class="brand-meta" id="headerMeta">Wan2.1-T2V-1.3B · 832×480 · 81帧 16fps · 50步 CFG 5</div>
+      <div class="brand-meta" id="headerMeta">Wan2.1-1.3B · 832×480 · 81帧 16fps · 50步 CFG 5</div>
     </div>
     <nav class="tabs" id="tabBar"></nav>
   </div>
@@ -197,12 +198,12 @@
 let DATA = null;
 
 const TABS = [
-  { id: "overview", label: "📊 实验总览与指标" },
-  { id: "step50", label: "Step 50 · AEON50 / Wan / DA3-50" },
-  { id: "step100", label: "Step 100 · AEON100 / Wan / DA3-100" },
-  { id: "evolution", label: "AEON 演进 · Wan / 50 / 100 / 150" },
-  { id: "custom", label: "🎛️ 6 模型自由同屏" },
-  { id: "occlusion", label: "🚧 遮挡再现专项" },
+  { id: "overview", label: "总览" },
+  { id: "step50", label: "Step 50 (AEON/Wan/DA3)" },
+  { id: "step100", label: "Step 100 (AEON/Wan/DA3)" },
+  { id: "evolution", label: "AEON 演进 (0→150)" },
+  { id: "custom", label: "6 模型自由对比" },
+  { id: "occlusion", label: "遮挡专项 (17组)" },
 ];
 
 const STATE = {
@@ -222,58 +223,52 @@ const fmt = (v, d = 4) => (v === null || v === undefined || Number.isNaN(v)) ? "
 
 const TRAINING_RECIPES = {
   "wan-base": {
-    lora: "无 LoRA（冻结基座）",
-    geometry: "无训练（推理沿用 World-R1 相机噪声引导 wrap_strength=0.35）",
-    reward: "无 RL 微调",
-    sampling: "推理统一：832×480 · 81帧 16fps · 50步 · CFG 5 · UniPC shift=3",
-    steps: "0 轮（同提示词 / 同相机 / 同噪声基线）",
-    dataset: "预训练 Wan2.1-T2V-1.3B-Diffusers",
-    short: "无 LoRA 基座 · 0 轮 · 同采样/噪声参照",
+    geometry: "无训练（仅相机噪声引导）",
+    reward: "无",
+    steps: "0 轮",
+    lora: "无 LoRA",
+    dataset: "预训练基座",
+    short: "无 LoRA · 0 轮 · 同噪声基线",
   },
   "da350": {
-    lora: "LoRA r=16, α=32（全注意力投影层，EMA 评测）",
-    geometry: "冻结 DA3-GIANT：从解码 RGB 重建静态 3DGS + 相机位姿",
-    reward: "S_recon (1−LPIPS) + S_meta (Qwen3-VL-4B) + S_traj (轨迹对齐) + HPSv2.1",
-    sampling: "Flow-GRPO：81帧 50步采样，仅重放第 21–24 步 (4/50, 8%)；每步 1 提示词 × 8 段；lr=1e-4, KL β=0.004",
-    steps: "1 → 50 轮（累计 400 段视频，4×4090 D）",
-    dataset: "World-R1 enhanced/train",
-    short: "DA3 静态 3DGS · 3D+HPS 四项 · 1×8/步 · 50 轮 (r16)",
+    geometry: "DA3-GIANT 静态 3DGS（RGB）",
+    reward: "重建 + 新视角 + 轨迹 + HPS",
+    steps: "1→50 轮 (400 段)",
+    lora: "r=16, α=32",
+    dataset: "enhanced/train",
+    short: "DA3 静态 3DGS · 3D+HPS · 50 轮 (r16)",
   },
   "aeon50": {
-    lora: "LoRA r=16, α=32（全注意力投影层，EMA 评测）",
-    geometry: "冻结 AEON：直收同次 rollout 的 Wan VAE-ready latent → 动态 4DGS + 相机（无 DA3 参与）",
-    reward: "S_recon (AEON 512² 重渲染 1−LPIPS) + S_meta (最远帧 AEON 渲染→Qwen) + S_traj (AEON 相机) + HPSv2.1",
-    sampling: "Flow-GRPO：81帧 50步采样，重放第 21–24 步 (4/50)；与 DA3-50 严格同提示词/同相机/同种子 1×8/步",
-    steps: "1 → 50 轮（累计 400 段视频，4×4090 D）",
-    dataset: "World-R1 enhanced/train",
-    short: "AEON 动态 4DGS (latent) · 4D+HPS 四项 · 1×8/步 · 50 轮 (r16)",
+    geometry: "AEON 动态 4DGS（直收 Latent，无 DA3）",
+    reward: "重建 + 新视角 + 轨迹 + HPS",
+    steps: "1→50 轮 (400 段)",
+    lora: "r=16, α=32",
+    dataset: "enhanced/train",
+    short: "AEON 4DGS (Latent) · 4D+HPS · 50 轮 (r16)",
   },
   "da3100": {
-    lora: "由 DA3-50 (r16) 无损扩秩至 r=32, α=64 续训（EMA 评测）",
-    geometry: "冻结 DA3-GIANT（静态 3DGS + 相机位姿）",
-    reward: "同 DA3-50：S_recon + S_meta + S_traj + HPSv2.1",
-    sampling: "Flow-GRPO：81帧 50步采样，重放第 21–24 步；每步 1×8 段，lr=1e-4, β=0.004",
-    steps: "51 → 100 轮（续训 50 轮，累计 100 轮 / 800 段视频，4×4090 D）",
-    dataset: "World-R1 enhanced/train",
-    short: "DA3 静态 3DGS · r16→r32 续训 · 1×8/步 · 累计 100 轮",
+    geometry: "DA3-GIANT 静态 3DGS（RGB）",
+    reward: "重建 + 新视角 + 轨迹 + HPS",
+    steps: "51→100 轮 (累计 800 段)",
+    lora: "r16→r32, α=64",
+    dataset: "enhanced/train",
+    short: "DA3 静态 3DGS · 3D+HPS · 100 轮 (r32)",
   },
   "aeon100": {
-    lora: "由 AEON-50 (r16) 无损扩秩至 r=32, α=64 续训（EMA 评测）",
-    geometry: "冻结 AEON（Wan VAE-ready latent → 动态 4DGS + 相机，无 DA3 参与）",
-    reward: "同 AEON-50：S_recon + S_meta + S_traj + HPSv2.1",
-    sampling: "Flow-GRPO：81帧 50步采样，重放第 21–24 步；与 DA3-100 严格配对 1×8/步",
-    steps: "51 → 100 轮（续训 50 轮，累计 100 轮 / 800 段视频，4×4090 D）",
-    dataset: "World-R1 enhanced/train",
-    short: "AEON 动态 4DGS · r16→r32 续训 · 1×8/步 · 累计 100 轮",
+    geometry: "AEON 动态 4DGS（直收 Latent，无 DA3）",
+    reward: "重建 + 新视角 + 轨迹 + HPS",
+    steps: "51→100 轮 (累计 800 段)",
+    lora: "r16→r32, α=64",
+    dataset: "enhanced/train",
+    short: "AEON 4DGS (Latent) · 4D+HPS · 100 轮 (r32)",
   },
   "aeon150": {
-    lora: "由 AEON-100 (r32) 续训（r=32, α=64，EMA 评测）",
-    geometry: "关闭几何后端（复现 World-R1 周期性解耦训练策略）",
-    reward: "仅 HPSv2.1 通用画质奖励（关闭 S_recon / S_meta / S_traj）",
-    sampling: "Flow-GRPO：81帧 50步采样，重放第 21–24 步；每步 1×8 段",
-    steps: "101 → 150 轮（解耦续训 50 轮，累计 150 轮 / 1,200 段视频，6×3090）",
-    dataset: "World-R1 enhanced/dynamic（动态提示词子集）",
-    short: "无几何 · 仅 HPS 解耦续训 · 动态集 1×8/步 · 101→150 轮 (r32)",
+    geometry: "关闭几何（World-R1 周期解耦）",
+    reward: "仅 HPSv2.1",
+    steps: "101→150 轮 (累计 1200 段)",
+    lora: "r=32, α=64",
+    dataset: "enhanced/dynamic",
+    short: "关几何 · 仅 HPS 解耦 · 动态集 150 轮 (r32)",
   },
 };
 
@@ -286,17 +281,17 @@ function renderTrainingTable() {
       <td><span class="cdot" style="background:${m.color};margin-right:6px;"></span><strong>${m.label}</strong></td>
       <td class="wrap-cell">${r.geometry}</td>
       <td class="wrap-cell">${r.reward}</td>
-      <td class="wrap-cell">${r.sampling}</td>
-      <td class="wrap-cell"><strong>${r.steps}</strong><br><span style="color:var(--muted);font-size:11.5px;">${r.lora} · ${r.dataset}</span></td>
+      <td class="wrap-cell"><strong>${r.steps}</strong> · ${r.lora}</td>
+      <td class="wrap-cell">${r.dataset}</td>
     </tr>`;
   }).join("");
   return `<div class="table-wrap"><table>
     <thead><tr>
-      <th class="left-th">模型版本</th>
-      <th class="left-th">训练几何后端</th>
-      <th class="left-th">优化奖励指标</th>
-      <th class="left-th">训练采样与 RL 配置</th>
-      <th class="left-th">轮次 / LoRA / 数据集</th>
+      <th class="left-th">模型</th>
+      <th class="left-th">几何后端</th>
+      <th class="left-th">训练奖励</th>
+      <th class="left-th">轮次 / LoRA</th>
+      <th class="left-th">训练集</th>
     </tr></thead>
     <tbody>${rows}</tbody>
   </table></div>`;
@@ -308,9 +303,7 @@ function renderTrainingStrip(modelKeys) {
     const r = TRAINING_RECIPES[k];
     return `<div class="train-chip">
       <div class="tc-head"><span class="cdot" style="background:${m.color}"></span>${m.label}</div>
-      <div class="tc-line"><b>几何：</b>${r.geometry}</div>
-      <div class="tc-line"><b>奖励：</b>${r.reward}</div>
-      <div class="tc-line"><b>采样与轮次：</b>${r.steps}（${r.lora}；Flow-GRPO 81帧 50步重放21–24步，1×8/步）</div>
+      <div class="tc-line">${r.short}</div>
     </div>`;
   }).join("");
   return `<div class="train-strip">${cards}</div>`;
@@ -379,38 +372,38 @@ function renderOverview() {
                   : STATE.overviewSplit === "reg12" ? "常规 12 例" : "动态 12 例";
 
   const coreDefs = [
-    { key: "psnr_db", label: "指定相机 PSNR ↑ (dB)", dec: 2 },
-    { key: "ssim", label: "指定相机 SSIM ↑", dec: 4 },
-    { key: "lpips", label: "指定相机 LPIPS ↓", dec: 4, lower: true },
-    { key: "score_reconstruction", label: "重建奖励 (1-LPIPS) ↑", dec: 4 },
-    { key: "score_meta_view", label: "新视角 Qwen 奖励 ↑", dec: 4 },
-    { key: "score_trajectory_alignment", label: "相机轨迹对齐 ↑", dec: 4 },
-    { key: "reward_3d", label: "几何总奖励 (3D) ↑", dec: 4 },
-    { key: "reward_general", label: "HPSv2.1 画质奖励 ↑", dec: 4 },
+    { key: "psnr_db", label: "PSNR ↑ (dB)", dec: 2 },
+    { key: "ssim", label: "SSIM ↑", dec: 4 },
+    { key: "lpips", label: "LPIPS ↓", dec: 4, lower: true },
+    { key: "score_reconstruction", label: "重建 (1-LPIPS) ↑", dec: 4 },
+    { key: "score_meta_view", label: "新视角 (Qwen) ↑", dec: 4 },
+    { key: "score_trajectory_alignment", label: "相机轨迹 ↑", dec: 4 },
+    { key: "reward_3d", label: "3D 几何合计 ↑", dec: 4 },
+    { key: "reward_general", label: "HPSv2.1 ↑", dec: 4 },
     { key: "reward_total", label: "总奖励 ↑", dec: 4 },
   ];
 
   const physDefs = [
-    { key: "mvcs8_5", label: "VGGT-1B 跨视角深度一致 MVCS (8帧 5%) ↑", dec: 2, unit: "%" },
-    { key: "mvcs16_5", label: "VGGT-1B 跨视角深度一致 MVCS (16帧 5%) ↑", dec: 2, unit: "%" },
-    { key: "static_psnr", label: "AEON 静态背景重渲染 PSNR ↑ (dB)", dec: 2 },
-    { key: "static_ssim", label: "AEON 静态背景重渲染 SSIM ↑", dec: 4 },
-    { key: "r_persist", label: "AEON 4D 反短寿命持久化 R_persist ↑", dec: 4 },
-    { key: "nonshort_pct", label: "非短寿命高斯占比 ↑", dec: 1, unit: "%" },
-    { key: "r_flow_align", label: "4D–2D 物理光流一致性 R_flow_align ↑", dec: 4 },
-    { key: "r_mot_v2", label: "物理动态指标 R_mot v2 ↑", dec: 4 },
-    { key: "rgb_res_flow", label: "2D DIS 残差光流幅值 (px)", dec: 2 },
+    { key: "mvcs8_5", label: "VGGT MVCS (8帧 5%) ↑", dec: 2, unit: "%" },
+    { key: "mvcs16_5", label: "VGGT MVCS (16帧 5%) ↑", dec: 2, unit: "%" },
+    { key: "static_psnr", label: "AEON 静态 PSNR ↑ (dB)", dec: 2 },
+    { key: "static_ssim", label: "AEON 静态 SSIM ↑", dec: 4 },
+    { key: "r_persist", label: "4D 持久化 R_persist ↑", dec: 4 },
+    { key: "nonshort_pct", label: "长寿命高斯占比 ↑", dec: 1, unit: "%" },
+    { key: "r_flow_align", label: "4D-2D 流一致 ↑", dec: 4 },
+    { key: "r_mot_v2", label: "物理动态 R_mot ↑", dec: 4 },
+    { key: "rgb_res_flow", label: "2D 残差光流 (px)", dec: 2 },
   ];
 
   const humanModels = ["wan-base", "da3100", "aeon100", "aeon150"];
   const humanRows = [
-    { key: "all_motion", label: "全部 24 组 · 主体运动质量 (1–5) ↑" },
-    { key: "all_geometry", label: "全部 24 组 · 3D 几何与镜头 (1–5) ↑" },
-    { key: "all_overall", label: "全部 24 组 · 综合观感偏好 (1–5) ↑" },
-    { key: "dyn_motion", label: "动态 12 组 · 主体运动质量 (1–5) ↑" },
-    { key: "dyn_overall", label: "动态 12 组 · 综合观感偏好 (1–5) ↑" },
-    { key: "reg_geometry", label: "常规 12 组 · 3D 几何与镜头 (1–5) ↑" },
-    { key: "reg_overall", label: "常规 12 组 · 综合观感偏好 (1–5) ↑" },
+    { key: "all_motion", label: "全部 24 · 运动 ↑" },
+    { key: "all_geometry", label: "全部 24 · 几何 ↑" },
+    { key: "all_overall", label: "全部 24 · 综合 ↑" },
+    { key: "dyn_motion", label: "动态 12 · 运动 ↑" },
+    { key: "dyn_overall", label: "动态 12 · 综合 ↑" },
+    { key: "reg_geometry", label: "常规 12 · 几何 ↑" },
+    { key: "reg_overall", label: "常规 12 · 综合 ↑" },
   ].map(def => {
     const vals = humanModels.map(m => s.human_blind_24[m]?.[def.key]);
     const valid = vals.filter(v => v !== null && v !== undefined);
@@ -423,78 +416,68 @@ function renderOverview() {
 
   return `
     <div class="card">
-      <h2>项目实验配置与快速导航</h2>
-      <p class="desc">本页面汇总 World-R1（静态 DA3 3DGS 奖励）与 AEON（Latent 原生动态 4DGS 奖励）在 Wan2.1-T2V-1.3B 上全部配对对照实验的在线同步视频与定量指标，无需下载压缩包即可在手机或电脑端逐组对比。</p>
-      <div class="setup-grid">
-        <div class="stat-tile"><div class="k">基础生成器与采样</div><div class="v">Wan2.1-T2V-1.3B · 832×480 · 81帧 16fps</div></div>
-        <div class="stat-tile"><div class="k">统一评测裁判</div><div class="v">冻结 DA3-GIANT + Qwen3-VL + HPSv2.1</div></div>
-        <div class="stat-tile"><div class="k">第三方几何与物理指标</div><div class="v">VGGT-1B MVCS + AEON 4D 离线物理探测</div></div>
-        <div class="stat-tile"><div class="k">收录独立视频数</div><div class="v">284 段 H.264（支持秒开与同步拖动）</div></div>
-      </div>
-      <div class="jump-grid">
+      <h2>对照组直达</h2>
+      <div class="jump-grid" style="margin-top:0;">
         <div class="jump-card" onclick="setTab('step50')">
-          <div class="jt">Step 50：AEON-50 vs Wan vs DA3-50 →</div>
-          <div class="jd">rank 16 阶段对照：常规 36 例全量 + 动态 12 例（共 48 组）</div>
+          <div class="jt">Step 50：AEON / Wan / DA3 →</div>
+          <div class="jd">r16 · 常规 36 例 + 动态 12 例</div>
         </div>
         <div class="jump-card" onclick="setTab('step100')">
-          <div class="jt">Step 100：AEON-100 vs Wan vs DA3-100 →</div>
-          <div class="jd">rank 32 配对对照：24 组（常规 12 + 动态 12），含 VGGT-1B MVCS</div>
+          <div class="jt">Step 100：AEON / Wan / DA3 →</div>
+          <div class="jd">r32 · 常规 12 + 动态 12（含 MVCS）</div>
         </div>
         <div class="jump-card" onclick="setTab('evolution')">
           <div class="jt">AEON 演进：Wan → 50 → 100 → 150 →</div>
-          <div class="jd">24 组四列同步播放，直观观察 0→50→100 及纯 HPS 解耦续训至 150 步变化</div>
+          <div class="jd">24 组四列同步对比（含 150 解耦）</div>
         </div>
         <div class="jump-card" onclick="setTab('occlusion')">
-          <div class="jt">遮挡再现专项对照（17 组）→</div>
-          <div class="jd">固定机位 8 组 + 移动镜头多种子 9 组（含逐条遮挡帧级观察记录）</div>
+          <div class="jt">遮挡再现专项（17 组）→</div>
+          <div class="jd">移动镜头 9 组 + 固定机位 8 组</div>
         </div>
       </div>
     </div>
 
     <div class="card">
-      <h2>零、各对照组训练方式总览（几何后端 · 奖励指标 · 训练采样 · 轮次）</h2>
-      <p class="desc">所有 RL 分支均基于冻结 <code>Wan2.1-T2V-1.3B</code> 挂载注意力层 LoRA，使用 Flow-GRPO（完整 50 步 UniPC 采样、仅对第 21–24 步 4 个随机转移步回传策略梯度，<code>lr=1e-4</code>、<code>KL β=0.004</code>、<code>clip=1e-3</code>、<code>wrap_strength=0.35</code>），评测统一取 EMA 权重并交由同一冻结裁判打分。</p>
-      ${renderTrainingTable()}
-      <div class="footnote">
-        <strong>评测口径说明：</strong>① 主指标表由冻结 <code>DA3-GIANT</code>（指定目标相机重渲染 PSNR/SSIM/LPIPS + 原视角重建 1−LPIPS + 轨迹对齐）+ <code>Qwen3-VL-4B</code>（新视角分）+ <code>HPSv2.1</code> 统一评测；② 第三方中立几何由冻结 <code>Facebook VGGT-1B</code> 计算跨视角深度一致性（MVCS，8/16 帧间隔，5% 容差）；③ AEON 4D 物理分解指标离线跑冻结 AEON 提取静态区重渲染、<code>cov_t</code> 寿命持久性与 4D–2D 光流一致性。
+      <h2>训练方式速览</h2>
+      <div class="common-bar">
+        <span><b>基座：</b>Wan2.1-T2V-1.3B + 全注意力 LoRA (EMA)</span>
+        <span><b>RL：</b>Flow-GRPO · 832×480 · 81帧 · 50步 (重放 21–24 步)</span>
+        <span><b>批次与超参：</b>1 提示词 × 8 段/步 · lr=1e-4 · β=0.004 · wrap=0.35</span>
       </div>
+      ${renderTrainingTable()}
     </div>
 
     <div class="card">
       <h2>
-        <span>一、全模型 24 例核心指标对比（${splitName}）</span>
+        <span>核心指标对比 · ${splitName}</span>
         <div class="seg-bar">
           <button class="seg-btn ${STATE.overviewSplit === "all24" ? "active" : ""}" onclick="STATE.overviewSplit='all24';render()">全部 24</button>
           <button class="seg-btn ${STATE.overviewSplit === "reg12" ? "active" : ""}" onclick="STATE.overviewSplit='reg12';render()">常规 12</button>
           <button class="seg-btn ${STATE.overviewSplit === "dyn12" ? "active" : ""}" onclick="STATE.overviewSplit='dyn12';render()">动态 12</button>
         </div>
       </h2>
-      <p class="desc">同提示词、同相机条件、同初始噪声配对生成，统一由冻结 DA3-GIANT + Qwen3-VL + HPSv2.1 评测。绿底标注同行最优值。</p>
+      <p class="desc">同提示词 / 同相机 / 同噪声 · 统一裁判：冻结 DA3-GIANT + Qwen3-VL + HPSv2.1（绿底为最优）</p>
       ${buildSummaryTable(s[splitKey], ["wan-base", "da350", "aeon50", "da3100", "aeon100", "aeon150"], coreDefs)}
     </div>
 
     <div class="card">
-      <h2>二、Step 50（rank 16）enhanced/test 36 例全量对比（Wan vs DA3-50 vs AEON-50）</h2>
-      <p class="desc">World-R1 enhanced/test 留出前 36 条提示词，AEON-50 指定相机 PSNR 相对 DA3-50 提升 +1.38 dB（26 胜 10 负）。</p>
+      <h2>Step 50 · enhanced/test 36 例全量（AEON-50 PSNR +1.38 dB, 26/36 胜）</h2>
       ${buildSummaryTable(s.step50_reg36, ["wan-base", "da350", "aeon50"], coreDefs)}
     </div>
 
     <div class="card">
-      <h2>
-        <span>三、第三方几何（VGGT-1B MVCS）与 AEON 4D 物理分解指标（${splitName}）</span>
-      </h2>
-      <p class="desc">动态 12 组上，AEON-100 在第三方 VGGT-1B 跨视角深度一致性（84.30% vs DA3-100 的 77.81%）、反短寿命持久化与 4D–2D 光流一致性均显著领先 DA3-100；而 AEON-150 纯 HPS 解耦续训后 2D 残差光流进一步下滑（1.53 → 1.39 px）。</p>
+      <h2>第三方几何（VGGT-1B MVCS）与 AEON 4D 物理指标 · ${splitName}</h2>
+      <p class="desc">动态 12 例：AEON-100 的 VGGT MVCS (84.3% vs 77.8%) 与 4D-2D 流一致均领先 DA3-100；AEON-150 解耦后 2D 残差光流降至 1.39 px。</p>
       ${buildSummaryTable(s[splitKey], ["wan-base", "da3100", "aeon100", "aeon150"], physDefs)}
     </div>
 
     <div class="card">
-      <h2>四、24 组匿名四选人眼盲评汇总（1–5 分）</h2>
-      <p class="desc">全部 24 组留出集（每组 A/B/C/D 随机打乱）的真实盲评揭盲均值，用于指导下一阶段奖励权重校准。</p>
+      <h2>24 组匿名人眼盲评（1–5 分）</h2>
       <div class="table-wrap">
         <table>
           <thead>
             <tr>
-              <th>人眼盲评维度</th>
+              <th>维度</th>
               ${humanModels.map(k => `<th><span class="cdot" style="background:${DATA.models_meta[k].color};margin-right:5px;"></span>${DATA.models_meta[k].label}</th>`).join("")}
             </tr>
           </thead>
@@ -736,11 +719,8 @@ function renderViewer() {
         </div>
 
         <div class="vgrid ${colClass}">${cardsHtml}</div>
-        <details open style="margin-top:4px;">
-          <summary style="cursor:pointer;font-size:12.5px;font-weight:700;color:#93c5fd;margin-bottom:8px;">📋 当前同屏模型的训练方式说明（几何 · 奖励指标 · 训练采样 · 轮次）</summary>
-          ${renderTrainingStrip(visibleModels)}
-        </details>
-        <div class="footnote">快捷键：<code>Space</code> 同步播放/暂停 · <code>R</code> 同步归零重播 · <code>← / →</code> 切换上一组/下一组。每次仅加载当前样例的 3–4 段视频，节省移动端流量。</div>
+        ${renderTrainingStrip(visibleModels)}
+        <div class="footnote">快捷键：<code>Space</code> 播放/暂停 · <code>R</code> 重播 · <code>← / →</code> 切组</div>
       </section>
     </div>
   `;
