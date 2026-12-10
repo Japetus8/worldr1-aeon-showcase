@@ -182,7 +182,7 @@
     <div class="brand-row">
       <div class="brand-title">
         <span>World-R1 × AEON 4DGS</span>
-        <span class="brand-pill">284 视频 · 全指标对照</span>
+        <span class="brand-pill">308 视频 · 全指标对照</span>
       </div>
       <div class="brand-meta" id="headerMeta">Wan2.1-1.3B · 832×480 · 81帧 16fps · 50步 CFG 5</div>
     </div>
@@ -201,8 +201,9 @@ const TABS = [
   { id: "overview", label: "总览" },
   { id: "step50", label: "Step 50 (AEON/Wan/DA3)" },
   { id: "step100", label: "Step 100 (AEON/Wan/DA3)" },
+  { id: "batch32", label: "8×4 新版 (Step 40)" },
   { id: "evolution", label: "AEON 演进 (0→150)" },
-  { id: "custom", label: "6 模型自由对比" },
+  { id: "custom", label: "7 模型自由对比" },
   { id: "occlusion", label: "遮挡专项 (17组)" },
 ];
 
@@ -270,10 +271,18 @@ const TRAINING_RECIPES = {
     dataset: "enhanced/dynamic",
     short: "关几何 · 仅 HPS 解耦 · 动态集 150 轮 (r32)",
   },
+  "aeon-b32-40": {
+    geometry: "AEON 动态 4DGS（直收 Latent，无 DA3）",
+    reward: "重建 + 新视角 + 轨迹 + HPS",
+    steps: "1→40 轮 · 8×4=32段/步 (1280 段)",
+    lora: "r=32, α=64",
+    dataset: "enhanced/train (320 提示词)",
+    short: "AEON 4DGS (Latent) · 8×4/步 · 40 轮 (r32)",
+  },
 };
 
 function renderTrainingTable() {
-  const order = ["wan-base", "da350", "aeon50", "da3100", "aeon100", "aeon150"];
+  const order = ["wan-base", "da350", "aeon50", "da3100", "aeon100", "aeon150", "aeon-b32-40"];
   const rows = order.map(k => {
     const m = DATA.models_meta[k];
     const r = TRAINING_RECIPES[k];
@@ -426,6 +435,10 @@ function renderOverview() {
           <div class="jt">Step 100：AEON / Wan / DA3 →</div>
           <div class="jd">r32 · 常规 12 + 动态 12（含 MVCS）</div>
         </div>
+        <div class="jump-card" onclick="setTab('batch32')" style="border-color:rgba(16,185,129,0.5);">
+          <div class="jt" style="color:#34d399;">★ 8×4 新版：Step 40 验收 →</div>
+          <div class="jd">r32 · 32 段/步 · HPS/轨迹/光流第一 · 消除塑化</div>
+        </div>
         <div class="jump-card" onclick="setTab('evolution')">
           <div class="jt">AEON 演进：Wan → 50 → 100 → 150 →</div>
           <div class="jd">24 组四列同步对比（含 150 解耦）</div>
@@ -442,7 +455,7 @@ function renderOverview() {
       <div class="common-bar">
         <span><b>基座：</b>Wan2.1-T2V-1.3B + 全注意力 LoRA (EMA)</span>
         <span><b>RL：</b>Flow-GRPO · 832×480 · 81帧 · 50步 (重放 21–24 步)</span>
-        <span><b>批次与超参：</b>1 提示词 × 8 段/步 · lr=1e-4 · β=0.004 · wrap=0.35</span>
+        <span><b>批次与超参：</b>默认 1×8 段/步（8×4 新版为 8×4 段/步）· lr=1e-4 · β=0.004 · wrap=0.35</span>
       </div>
       ${renderTrainingTable()}
     </div>
@@ -457,7 +470,7 @@ function renderOverview() {
         </div>
       </h2>
       <p class="desc">同提示词 / 同相机 / 同噪声 · 统一裁判：冻结 DA3-GIANT + Qwen3-VL + HPSv2.1（绿底为最优）</p>
-      ${buildSummaryTable(s[splitKey], ["wan-base", "da350", "aeon50", "da3100", "aeon100", "aeon150"], coreDefs)}
+      ${buildSummaryTable(s[splitKey], ["wan-base", "da350", "aeon50", "da3100", "aeon100", "aeon150", "aeon-b32-40"], coreDefs)}
     </div>
 
     <div class="card">
@@ -467,8 +480,8 @@ function renderOverview() {
 
     <div class="card">
       <h2>第三方几何（VGGT-1B MVCS）与 AEON 4D 物理指标 · ${splitName}</h2>
-      <p class="desc">动态 12 例：AEON-100 的 VGGT MVCS (84.3% vs 77.8%) 与 4D-2D 流一致均领先 DA3-100；AEON-150 解耦后 2D 残差光流降至 1.39 px。</p>
-      ${buildSummaryTable(s[splitKey], ["wan-base", "da3100", "aeon100", "aeon150"], physDefs)}
+      <p class="desc">动态 12 例：AEON-100 的 VGGT MVCS (84.3% vs 77.8%) 与 4D-2D 流一致领先 DA3-100；AEON-40 (8×4) 2D 残差光流达 2.00 px（全模型最活跃），彻底消除 AEON-150 (1.39 px) 的动态僵化。</p>
+      ${buildSummaryTable(s[splitKey], ["wan-base", "da3100", "aeon100", "aeon150", "aeon-b32-40"], physDefs)}
     </div>
 
     <div class="card">
@@ -506,6 +519,16 @@ function getActiveDataset() {
       cases: base,
       models: ["wan-base", "da3100", "aeon100"],
       deltaPair: ["aeon100", "da3100"],
+      type: "metrics",
+    };
+  }
+  if (STATE.tab === "batch32") {
+    const base = DATA.heldout24.filter(c => STATE.splitFilter === "all" || c.split === STATE.splitFilter);
+    return {
+      cases: base,
+      models: ["wan-base", "da3100", "aeon100", "aeon-b32-40"],
+      deltaPair: ["aeon-b32-40", "aeon100"],
+      deltaMetric: "reward_general",
       type: "metrics",
     };
   }
@@ -583,11 +606,14 @@ function renderViewer() {
   const listHtml = cases.map(c => {
     let badge = "";
     if (ds.type === "metrics" && ds.deltaPair) {
-      const a = c.models[ds.deltaPair[0]]?.metrics?.psnr_db;
-      const b = c.models[ds.deltaPair[1]]?.metrics?.psnr_db;
+      const dm = ds.deltaMetric || "psnr_db";
+      const a = c.models[ds.deltaPair[0]]?.metrics?.[dm];
+      const b = c.models[ds.deltaPair[1]]?.metrics?.[dm];
       if (a != null && b != null) {
         const d = a - b;
-        badge = `<span class="tag-mini ${d >= 0 ? "pos" : "neg"}">${d >= 0 ? "+" : ""}${d.toFixed(1)}dB</span>`;
+        const unit = dm === "psnr_db" ? "dB" : " HPS";
+        const dec = dm === "psnr_db" ? 1 : 3;
+        badge = `<span class="tag-mini ${d >= 0 ? "pos" : "neg"}">${d >= 0 ? "+" : ""}${d.toFixed(dec)}${unit}</span>`;
       }
     } else if (c.scene_zh || c.scene) {
       badge = `<span class="tag-mini dyn">${c.scene_zh || c.scene}</span>`;
@@ -600,10 +626,10 @@ function renderViewer() {
       </button>`;
   }).join("");
 
-  // Optional custom model checkboxes
+  // Optional custom model checkboxes or batch32 summary strip
   let customBar = "";
   if (STATE.tab === "custom") {
-    const allM = ["wan-base", "da350", "aeon50", "da3100", "aeon100", "aeon150"];
+    const allM = ["wan-base", "da350", "aeon50", "da3100", "aeon100", "aeon150", "aeon-b32-40"];
     customBar = `<div class="model-checks">
       <span style="font-size:12px;color:var(--muted);margin-right:4px;">选择同屏模型：</span>
       ${allM.map(mk => {
@@ -611,6 +637,13 @@ function renderViewer() {
         const checked = STATE.customModels.includes(mk) ? "checked" : "";
         return `<label class="mcheck"><input type="checkbox" ${checked} onchange="toggleCustomModel('${mk}')"><span class="cdot" style="background:${meta.color}"></span>${meta.label}</label>`;
       }).join("")}
+    </div>`;
+  } else if (STATE.tab === "batch32") {
+    customBar = `<div class="common-bar" style="margin-bottom:0;border-color:rgba(16,185,129,0.4);">
+      <span><b style="color:#34d399;">AEON-40 (8×4) 验收要点：</b>HPSv2.1 <b>0.2369</b>（22/24 胜 AEON-100 · 19/24 胜 DA3-100）</span>
+      <span><b>轨迹：</b>0.3271（全模型第一）</span>
+      <span><b>动态 12 组 2D 残差流：</b>2.00 px（全模型最活跃）</span>
+      <span><b>肉眼观感：</b>彻底消除 1×8 塑化发雾坍塌</span>
     </div>`;
   }
 
@@ -626,12 +659,13 @@ function renderViewer() {
   const visibleModels = ds.models.filter(mk => cur.models[mk]);
   const hasMvcs = visibleModels.some(mk => cur.models[mk]?.metrics?.mvcs8_5 != null);
   const hasPhys = visibleModels.some(mk => cur.models[mk]?.metrics?.r_flow_align != null);
+  const hasFlow = visibleModels.some(mk => cur.models[mk]?.metrics?.rgb_res_flow != null);
   const hasHuman = visibleModels.some(mk => cur.models[mk]?.metrics?.human != null);
 
   const extraDefs = [];
   if (hasMvcs) extraDefs.push({ key: "mvcs8_5", label: "MVCS(5%) ↑", dec: 1, unit: "%" });
   if (hasPhys) extraDefs.push({ key: "r_flow_align", label: "4D流一致 ↑", dec: 3 });
-  if (hasPhys) extraDefs.push({ key: "rgb_res_flow", label: "2D光流", dec: 2, unit: "px" });
+  if (hasFlow) extraDefs.push({ key: "rgb_res_flow", label: "2D光流", dec: 2, unit: "px" });
   const cardMetricDefs = [...metricDefs, ...extraDefs];
 
   const bestMap = {};
@@ -757,7 +791,7 @@ function toggleCustomModel(mk) {
     STATE.customModels.push(mk);
   }
   // Keep logical order
-  const order = ["wan-base", "da350", "aeon50", "da3100", "aeon100", "aeon150"];
+  const order = ["wan-base", "da350", "aeon50", "da3100", "aeon100", "aeon150", "aeon-b32-40"];
   STATE.customModels.sort((a, b) => order.indexOf(a) - order.indexOf(b));
   render();
 }
