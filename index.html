@@ -207,8 +207,7 @@ const TABS = [
   { id: "overview", label: "总览" },
   { id: "step50", label: "Step 50 (AEON/Wan/DA3)" },
   { id: "step100", label: "Step 100 (AEON/Wan/DA3)" },
-  { id: "batch32", label: "8×4 新版 (Step 40)" },
-  { id: "batch32-compare", label: "8×4 配对 (AEON-40/DA3-40/Wan)" },
+  { id: "batch32", label: "Step 40 · 8×4 (AEON/Wan/DA3)" },
   { id: "evolution", label: "AEON 演进 (0→150)" },
   { id: "custom", label: "8 模型自由对比" },
   { id: "occlusion", label: "遮挡专项 (17组)" },
@@ -349,7 +348,8 @@ function parseHash() {
   const raw = (location.hash || "").replace(/^#/, "");
   if (!raw) return;
   const parts = raw.split("/");
-  if (TABS.some(t => t.id === parts[0])) STATE.tab = parts[0];
+  const tabId = parts[0] === "batch32-compare" ? "batch32" : parts[0];
+  if (TABS.some(t => t.id === tabId)) STATE.tab = tabId;
   if (parts[1]) STATE.selectedCaseId = decodeURIComponent(parts[1]);
 }
 
@@ -453,13 +453,9 @@ function renderOverview() {
           <div class="jt">Step 100：AEON / Wan / DA3 →</div>
           <div class="jd">r32 · 常规 12 + 动态 12（含 MVCS）</div>
         </div>
-        <div class="jump-card" onclick="setTab('batch32')" style="border-color:rgba(16,185,129,0.5);">
-          <div class="jt" style="color:#34d399;">★ 8×4 新版：AEON-40 vs 1×8 →</div>
-          <div class="jd">r32 · 32 段/步 · 对比 1×8 消除塑化</div>
-        </div>
-        <div class="jump-card" onclick="setTab('batch32-compare')" style="border-color:rgba(244,63,94,0.55);">
-          <div class="jt" style="color:#fda4af;">★ 8×4 配对：AEON-40 / DA3-40 / Wan →</div>
-          <div class="jd">同 320 提示词 · 24/24 同噪声 · 指标总表 + 三路样例</div>
+        <div class="jump-card" onclick="setTab('batch32')" style="border-color:rgba(16,185,129,0.55);">
+          <div class="jt" style="color:#34d399;">★ Step 40 · 8×4：AEON-40 / DA3-40 / Wan →</div>
+          <div class="jd">r32 · 32 段/步 · 24/24 同噪声 · 指标总表 + 三路对照</div>
         </div>
         <div class="jump-card" onclick="setTab('evolution')">
           <div class="jt">AEON 演进：Wan → 50 → 100 → 150 →</div>
@@ -545,16 +541,6 @@ function getActiveDataset() {
     };
   }
   if (STATE.tab === "batch32") {
-    const base = DATA.heldout24.filter(c => STATE.splitFilter === "all" || c.split === STATE.splitFilter);
-    return {
-      cases: base,
-      models: ["wan-base", "da3100", "aeon100", "aeon-b32-40"],
-      deltaPair: ["aeon-b32-40", "aeon100"],
-      deltaMetric: "reward_general",
-      type: "metrics",
-    };
-  }
-  if (STATE.tab === "batch32-compare") {
     const base = DATA.heldout24.filter(c => STATE.splitFilter === "all" || c.split === STATE.splitFilter);
     return {
       cases: base,
@@ -719,7 +705,7 @@ function renderBatch32CompareSummary() {
 
 function renderViewer() {
   const ds = getActiveDataset();
-  const isB32Cmp = STATE.tab === "batch32-compare";
+  const isB32Cmp = STATE.tab === "batch32";
   const isBlind = isB32Cmp && STATE.b32Blind;
   let cases = ds.cases;
   const q = STATE.search.trim().toLowerCase();
@@ -794,13 +780,6 @@ function renderViewer() {
         const checked = STATE.customModels.includes(mk) ? "checked" : "";
         return `<label class="mcheck"><input type="checkbox" ${checked} onchange="toggleCustomModel('${mk}')"><span class="cdot" style="background:${meta.color}"></span>${meta.label}</label>`;
       }).join("")}
-    </div>`;
-  } else if (STATE.tab === "batch32") {
-    customBar = `<div class="common-bar" style="margin-bottom:0;border-color:rgba(16,185,129,0.4);">
-      <span><b style="color:#34d399;">AEON-40 (8×4) 验收要点：</b>HPSv2.1 <b>0.2369</b>（22/24 胜 AEON-100 · 19/24 胜 DA3-100）</span>
-      <span><b>轨迹：</b>0.3271（全模型第一）</span>
-      <span><b>动态 12 组 2D 残差流：</b>2.00 px（全模型最活跃）</span>
-      <span><b>肉眼观感：</b>彻底消除 1×8 塑化发雾坍塌</span>
     </div>`;
   } else if (isBlind) {
     customBar = `<div class="common-bar" style="margin-bottom:0;border-color:rgba(245,158,11,0.5);">
