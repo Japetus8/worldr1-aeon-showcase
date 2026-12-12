@@ -172,6 +172,12 @@
   td.wrap-cell { white-space: normal; min-width: 130px; text-align: left; line-height: 1.4; }
   th.left-th { text-align: left; }
 
+  td.wtl-pos { color: #4ade80; font-weight: 600; }
+  td.wtl-neg { color: #fb7185; font-weight: 600; }
+  td.wtl-tie { color: var(--muted); }
+  .summary-collapse-card { margin-bottom: 14px; }
+  .summary-collapse-card .card-head-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+
   .loading { text-align: center; padding: 60px 20px; color: var(--muted); font-size: 14px; }
   .footnote { font-size: 12px; color: var(--muted); margin-top: 10px; line-height: 1.6; }
 </style>
@@ -182,7 +188,7 @@
     <div class="brand-row">
       <div class="brand-title">
         <span>World-R1 × AEON 4DGS</span>
-        <span class="brand-pill">308 视频 · 全指标对照</span>
+        <span class="brand-pill">332 视频 · 全指标对照</span>
       </div>
       <div class="brand-meta" id="headerMeta">Wan2.1-1.3B · 832×480 · 81帧 16fps · 50步 CFG 5</div>
     </div>
@@ -202,8 +208,9 @@ const TABS = [
   { id: "step50", label: "Step 50 (AEON/Wan/DA3)" },
   { id: "step100", label: "Step 100 (AEON/Wan/DA3)" },
   { id: "batch32", label: "8×4 新版 (Step 40)" },
+  { id: "batch32-compare", label: "8×4 配对 (AEON-40/DA3-40/Wan)" },
   { id: "evolution", label: "AEON 演进 (0→150)" },
-  { id: "custom", label: "7 模型自由对比" },
+  { id: "custom", label: "8 模型自由对比" },
   { id: "occlusion", label: "遮挡专项 (17组)" },
 ];
 
@@ -213,7 +220,9 @@ const STATE = {
   step50Subset: "reg36",      // reg36 | dyn12
   splitFilter: "all",         // all | dynamic | regular
   occMode: "moving",          // moving | fixed
-  customModels: ["wan-base", "aeon50", "aeon100", "aeon150"],
+  customModels: ["wan-base", "da3-b32-40", "aeon-b32-40", "aeon100"],
+  b32MetricsOpen: true,
+  b32Blind: false,
   selectedCaseId: null,
   search: "",
   playing: true,
@@ -271,6 +280,14 @@ const TRAINING_RECIPES = {
     dataset: "enhanced/dynamic",
     short: "关几何 · 仅 HPS 解耦 · 动态集 150 轮 (r32)",
   },
+  "da3-b32-40": {
+    geometry: "DA3-GIANT 静态 3DGS（RGB）",
+    reward: "重建 + 新视角 + 轨迹 + HPS",
+    steps: "1→40 轮 · 8×4=32段/步 (1280 段)",
+    lora: "r=32, α=64",
+    dataset: "enhanced/train (同 320 提示词)",
+    short: "DA3 静态 3DGS · 8×4/步 · 40 轮 (r32)",
+  },
   "aeon-b32-40": {
     geometry: "AEON 动态 4DGS（直收 Latent，无 DA3）",
     reward: "重建 + 新视角 + 轨迹 + HPS",
@@ -282,7 +299,7 @@ const TRAINING_RECIPES = {
 };
 
 function renderTrainingTable() {
-  const order = ["wan-base", "da350", "aeon50", "da3100", "aeon100", "aeon150", "aeon-b32-40"];
+  const order = ["wan-base", "da350", "aeon50", "da3100", "aeon100", "aeon150", "da3-b32-40", "aeon-b32-40"];
   const rows = order.map(k => {
     const m = DATA.models_meta[k];
     const r = TRAINING_RECIPES[k];
@@ -402,6 +419,7 @@ function renderOverview() {
     { key: "r_flow_align", label: "4D-2D 流一致 ↑", dec: 4 },
     { key: "r_mot_v2", label: "物理动态 R_mot ↑", dec: 4 },
     { key: "rgb_res_flow", label: "2D 残差光流 (px)", dec: 2 },
+    { key: "rgb_global_flow", label: "2D 全局镜头流 (px)", dec: 4 },
   ];
 
   const humanModels = ["wan-base", "da3100", "aeon100", "aeon150"];
@@ -436,8 +454,12 @@ function renderOverview() {
           <div class="jd">r32 · 常规 12 + 动态 12（含 MVCS）</div>
         </div>
         <div class="jump-card" onclick="setTab('batch32')" style="border-color:rgba(16,185,129,0.5);">
-          <div class="jt" style="color:#34d399;">★ 8×4 新版：Step 40 验收 →</div>
-          <div class="jd">r32 · 32 段/步 · HPS/轨迹/光流第一 · 消除塑化</div>
+          <div class="jt" style="color:#34d399;">★ 8×4 新版：AEON-40 vs 1×8 →</div>
+          <div class="jd">r32 · 32 段/步 · 对比 1×8 消除塑化</div>
+        </div>
+        <div class="jump-card" onclick="setTab('batch32-compare')" style="border-color:rgba(244,63,94,0.55);">
+          <div class="jt" style="color:#fda4af;">★ 8×4 配对：AEON-40 / DA3-40 / Wan →</div>
+          <div class="jd">同 320 提示词 · 24/24 同噪声 · 指标总表 + 三路样例</div>
         </div>
         <div class="jump-card" onclick="setTab('evolution')">
           <div class="jt">AEON 演进：Wan → 50 → 100 → 150 →</div>
@@ -470,7 +492,7 @@ function renderOverview() {
         </div>
       </h2>
       <p class="desc">同提示词 / 同相机 / 同噪声 · 统一裁判：冻结 DA3-GIANT + Qwen3-VL + HPSv2.1（绿底为最优）</p>
-      ${buildSummaryTable(s[splitKey], ["wan-base", "da350", "aeon50", "da3100", "aeon100", "aeon150", "aeon-b32-40"], coreDefs)}
+      ${buildSummaryTable(s[splitKey], ["wan-base", "da350", "aeon50", "da3100", "aeon100", "aeon150", "da3-b32-40", "aeon-b32-40"], coreDefs)}
     </div>
 
     <div class="card">
@@ -480,8 +502,8 @@ function renderOverview() {
 
     <div class="card">
       <h2>第三方几何（VGGT-1B MVCS）与 AEON 4D 物理指标 · ${splitName}</h2>
-      <p class="desc">动态 12 例：AEON-100 的 VGGT MVCS (84.3% vs 77.8%) 与 4D-2D 流一致领先 DA3-100；AEON-40 (8×4) 2D 残差光流达 2.00 px（全模型最活跃），彻底消除 AEON-150 (1.39 px) 的动态僵化。</p>
-      ${buildSummaryTable(s[splitKey], ["wan-base", "da3100", "aeon100", "aeon150", "aeon-b32-40"], physDefs)}
+      <p class="desc">动态 12 例：AEON-100 的 VGGT MVCS (84.3% vs 77.8%) 与 4D-2D 流一致领先 DA3-100；两版 8×4（AEON-40 与 DA3-40）均显著恢复 2D 残差光流活跃度（注：DA3-40 动态均值受 dynamic-005 瀑布高频闪烁 17.03 px 拉高）。</p>
+      ${buildSummaryTable(s[splitKey], ["wan-base", "da3100", "aeon100", "aeon150", "da3-b32-40", "aeon-b32-40"], physDefs)}
     </div>
 
     <div class="card">
@@ -532,6 +554,16 @@ function getActiveDataset() {
       type: "metrics",
     };
   }
+  if (STATE.tab === "batch32-compare") {
+    const base = DATA.heldout24.filter(c => STATE.splitFilter === "all" || c.split === STATE.splitFilter);
+    return {
+      cases: base,
+      models: ["wan-base", "da3-b32-40", "aeon-b32-40"],
+      deltaPair: ["aeon-b32-40", "da3-b32-40"],
+      deltaMetric: "reward_total",
+      type: "metrics",
+    };
+  }
   if (STATE.tab === "evolution") {
     const base = DATA.heldout24.filter(c => STATE.splitFilter === "all" || c.split === STATE.splitFilter);
     return {
@@ -563,8 +595,132 @@ function getActiveDataset() {
   return null;
 }
 
+function blindShuffle(caseId, models) {
+  let h = 2166136261;
+  for (let i = 0; i < caseId.length; i++) {
+    h ^= caseId.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  const arr = [...models];
+  for (let i = arr.length - 1; i > 0; i--) {
+    h ^= h << 13; h ^= h >>> 17; h ^= h << 5;
+    const j = (h >>> 0) % (i + 1);
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
+function calcWTL(caseList, mA, mB, key, lower) {
+  let w = 0, t = 0, l = 0;
+  for (const c of caseList) {
+    const va = c.models[mA]?.metrics?.[key];
+    const vb = c.models[mB]?.metrics?.[key];
+    if (va == null || vb == null) continue;
+    const diff = lower ? (vb - va) : (va - vb);
+    if (diff > 1e-6) w++;
+    else if (diff < -1e-6) l++;
+    else t++;
+  }
+  return { w, t, l, text: `${w}/${t}/${l}` };
+}
+
+function renderBatch32CompareSummary() {
+  const splitKey = STATE.splitFilter === "all" ? "all24_6models"
+                 : STATE.splitFilter === "regular" ? "reg12_6models" : "dyn12_6models";
+  const splitName = STATE.splitFilter === "all" ? "全部 24 例（常规 12 + 动态 12）"
+                  : STATE.splitFilter === "regular" ? "常规 12 例" : "动态 12 例";
+  const subset = DATA.heldout24.filter(c => STATE.splitFilter === "all" || c.split === STATE.splitFilter);
+  const sumTbl = DATA.summaries[splitKey];
+  const models = ["wan-base", "da3-b32-40", "aeon-b32-40"];
+
+  const defs = [
+    { key: "psnr_db", label: "指定相机 PSNR ↑ (dB)", dec: 2 },
+    { key: "ssim", label: "指定相机 SSIM ↑", dec: 4 },
+    { key: "lpips", label: "指定相机 LPIPS ↓", dec: 4, lower: true },
+    { key: "score_reconstruction", label: "DA3 重建奖励 ↑", dec: 4 },
+    { key: "score_meta_view", label: "Qwen 新视角奖励 ↑", dec: 4 },
+    { key: "score_trajectory_alignment", label: "镜头轨迹奖励 ↑", dec: 4 },
+    { key: "reward_3d", label: "3D 几何合计 ↑", dec: 4 },
+    { key: "reward_general", label: "HPSv2.1 ↑", dec: 4 },
+    { key: "reward_total", label: "总奖励 ↑", dec: 4 },
+    { key: "rgb_res_flow", label: "2D 残差光流 Top10% (px)*", dec: 2, noBest: true },
+    { key: "rgb_global_flow", label: "2D 全局镜头光流 (px)", dec: 4, noBest: true },
+  ];
+
+  const headers = models.map(k => {
+    const m = DATA.models_meta[k];
+    return `<th><span class="cdot" style="background:${m.color};margin-right:5px;"></span>${m.label}</th>`;
+  }).join("");
+
+  const rows = defs.map(def => {
+    const vals = models.map(k => sumTbl[k]?.[def.key] ?? null);
+    const valid = vals.filter(v => v !== null && v !== undefined);
+    const bestVal = (!def.noBest && valid.length) ? (def.lower ? Math.min(...valid) : Math.max(...valid)) : null;
+    const cells = vals.map(v => {
+      const isBest = bestVal !== null && v !== null && v !== undefined && Math.abs(v - bestVal) < 1e-6;
+      const txt = v === null || v === undefined ? "—" : Number(v).toFixed(def.dec);
+      return `<td class="${isBest ? "best" : ""}">${txt}</td>`;
+    }).join("");
+
+    const pairs = [
+      ["aeon-b32-40", "da3-b32-40"],
+      ["aeon-b32-40", "wan-base"],
+      ["da3-b32-40", "wan-base"],
+    ];
+    const wtlCells = pairs.map(([a, b]) => {
+      const r = calcWTL(subset, a, b, def.key, def.lower);
+      const cls = def.noBest ? "wtl-tie" : (r.w > r.l ? "wtl-pos" : (r.w < r.l ? "wtl-neg" : "wtl-tie"));
+      return `<td class="${cls}">${r.text}</td>`;
+    }).join("");
+
+    return `<tr><td>${def.label}</td>${cells}${wtlCells}</tr>`;
+  }).join("");
+
+  const body = STATE.b32MetricsOpen ? `
+    <div class="common-bar" style="border-color:rgba(244,63,94,0.38);">
+      <span><b style="color:#fda4af;">严格配对：</b>AEON-40 与 DA3-40 同 320 提示词 · 同超参 · <b>24/24 初始噪声与相机比特级一致</b></span>
+      <span><b>常规 12：</b>DA3-40 在 PSNR / SSIM (12-0) / LPIPS / Meta / HPS / 总奖励 均值全面领先</span>
+      <span><b style="color:#34d399;">动态 12：</b>AEON-40 在 Qwen 新视角 / 轨迹 / HPS / 几何合计 / 总奖励 均值全面反超 DA3-40</span>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>指标</th>
+            ${headers}
+            <th>AEON-40 vs DA3-40<br><span style="font-weight:400;font-size:11px;color:var(--muted);">胜 / 平 / 负</span></th>
+            <th>AEON-40 vs Wan<br><span style="font-weight:400;font-size:11px;color:var(--muted);">胜 / 平 / 负</span></th>
+            <th>DA3-40 vs Wan<br><span style="font-weight:400;font-size:11px;color:var(--muted);">胜 / 平 / 负</span></th>
+          </tr>
+        </thead>
+        <tbody>${rows}</tbody>
+      </table>
+    </div>
+    <div class="footnote" style="margin-top:8px;">* 2D 残差光流衡量去相机后的主体运动幅度（不标“最优”）；DA3-40 动态均值受 <code>dynamic-005</code> 瀑布高频闪烁（17.03 px）拉高。两版 8×4 在 <code>regular-004</code> 均出现首帧雾状渐入。</div>
+  ` : "";
+
+  return `
+    <div class="card summary-collapse-card">
+      <h2 style="margin-bottom:${STATE.b32MetricsOpen ? "10px" : "0"};">
+        <span>8×4 配对验收指标总表 · ${splitName}</span>
+        <div class="card-head-actions">
+          <div class="seg-bar">
+            <button class="seg-btn ${STATE.splitFilter === "all" ? "active" : ""}" onclick="STATE.splitFilter='all';render()">全部 24</button>
+            <button class="seg-btn ${STATE.splitFilter === "regular" ? "active" : ""}" onclick="STATE.splitFilter='regular';render()">常规 12</button>
+            <button class="seg-btn ${STATE.splitFilter === "dynamic" ? "active" : ""}" onclick="STATE.splitFilter='dynamic';render()">动态 12</button>
+          </div>
+          <button class="btn" onclick="STATE.b32MetricsOpen=!STATE.b32MetricsOpen;render()">${STATE.b32MetricsOpen ? "收起指标表 ▲" : "展开指标表 ▼"}</button>
+        </div>
+      </h2>
+      ${body}
+    </div>
+  `;
+}
+
 function renderViewer() {
   const ds = getActiveDataset();
+  const isB32Cmp = STATE.tab === "batch32-compare";
+  const isBlind = isB32Cmp && STATE.b32Blind;
   let cases = ds.cases;
   const q = STATE.search.trim().toLowerCase();
   if (q) {
@@ -605,15 +761,16 @@ function renderViewer() {
   // Case list items
   const listHtml = cases.map(c => {
     let badge = "";
-    if (ds.type === "metrics" && ds.deltaPair) {
+    if (!isBlind && ds.type === "metrics" && ds.deltaPair) {
       const dm = ds.deltaMetric || "psnr_db";
       const a = c.models[ds.deltaPair[0]]?.metrics?.[dm];
       const b = c.models[ds.deltaPair[1]]?.metrics?.[dm];
       if (a != null && b != null) {
         const d = a - b;
-        const unit = dm === "psnr_db" ? "dB" : " HPS";
-        const dec = dm === "psnr_db" ? 1 : 3;
-        badge = `<span class="tag-mini ${d >= 0 ? "pos" : "neg"}">${d >= 0 ? "+" : ""}${d.toFixed(dec)}${unit}</span>`;
+        const unit = dm === "psnr_db" ? "dB" : (dm === "reward_total" ? " 总" : " HPS");
+        const dec = dm === "psnr_db" ? 1 : (dm === "reward_total" ? 2 : 3);
+        const tip = isB32Cmp ? ' title="AEON-40 − DA3-40 总奖励差"' : "";
+        badge = `<span class="tag-mini ${d >= 0 ? "pos" : "neg"}"${tip}>${d >= 0 ? "+" : ""}${d.toFixed(dec)}${unit}</span>`;
       }
     } else if (c.scene_zh || c.scene) {
       badge = `<span class="tag-mini dyn">${c.scene_zh || c.scene}</span>`;
@@ -629,7 +786,7 @@ function renderViewer() {
   // Optional custom model checkboxes or batch32 summary strip
   let customBar = "";
   if (STATE.tab === "custom") {
-    const allM = ["wan-base", "da350", "aeon50", "da3100", "aeon100", "aeon150", "aeon-b32-40"];
+    const allM = ["wan-base", "da350", "aeon50", "da3100", "aeon100", "aeon150", "da3-b32-40", "aeon-b32-40"];
     customBar = `<div class="model-checks">
       <span style="font-size:12px;color:var(--muted);margin-right:4px;">选择同屏模型：</span>
       ${allM.map(mk => {
@@ -645,43 +802,67 @@ function renderViewer() {
       <span><b>动态 12 组 2D 残差流：</b>2.00 px（全模型最活跃）</span>
       <span><b>肉眼观感：</b>彻底消除 1×8 塑化发雾坍塌</span>
     </div>`;
+  } else if (isBlind) {
+    customBar = `<div class="common-bar" style="margin-bottom:0;border-color:rgba(245,158,11,0.5);">
+      <span><b style="color:#fbbf24;">盲看模式已开启：</b>已隐藏模型名与指标，并按当前样例随机打乱三列顺序（A / B / C），便于无偏肉眼评估；点击下方「退出盲看」即刻揭晓。</span>
+    </div>`;
   }
 
   // Per-case best metrics across visible models
-  const metricDefs = [
-    { key: "psnr_db", label: "PSNR ↑", dec: 2, unit: "dB" },
-    { key: "ssim", label: "SSIM ↑", dec: 3 },
-    { key: "lpips", label: "LPIPS ↓", dec: 3, lower: true },
-    { key: "score_meta_view", label: "新视角 ↑", dec: 3 },
-    { key: "reward_general", label: "HPS ↑", dec: 3 },
-    { key: "reward_total", label: "总奖励 ↑", dec: 3 },
-  ];
-  const visibleModels = ds.models.filter(mk => cur.models[mk]);
-  const hasMvcs = visibleModels.some(mk => cur.models[mk]?.metrics?.mvcs8_5 != null);
-  const hasPhys = visibleModels.some(mk => cur.models[mk]?.metrics?.r_flow_align != null);
-  const hasFlow = visibleModels.some(mk => cur.models[mk]?.metrics?.rgb_res_flow != null);
-  const hasHuman = visibleModels.some(mk => cur.models[mk]?.metrics?.human != null);
+  const baseVisible = ds.models.filter(mk => cur.models[mk]);
+  const visibleModels = isBlind ? blindShuffle(cur.id, baseVisible) : baseVisible;
 
-  const extraDefs = [];
-  if (hasMvcs) extraDefs.push({ key: "mvcs8_5", label: "MVCS(5%) ↑", dec: 1, unit: "%" });
-  if (hasPhys) extraDefs.push({ key: "r_flow_align", label: "4D流一致 ↑", dec: 3 });
-  if (hasFlow) extraDefs.push({ key: "rgb_res_flow", label: "2D光流", dec: 2, unit: "px" });
-  const cardMetricDefs = [...metricDefs, ...extraDefs];
+  let cardMetricDefs;
+  if (isB32Cmp) {
+    cardMetricDefs = [
+      { key: "psnr_db", label: "PSNR ↑", dec: 2, unit: "dB" },
+      { key: "ssim", label: "SSIM ↑", dec: 3 },
+      { key: "lpips", label: "LPIPS ↓", dec: 3, lower: true },
+      { key: "score_reconstruction", label: "重建 ↑", dec: 3 },
+      { key: "score_meta_view", label: "新视角 ↑", dec: 3 },
+      { key: "score_trajectory_alignment", label: "轨迹 ↑", dec: 3 },
+      { key: "reward_general", label: "HPS ↑", dec: 3 },
+      { key: "reward_total", label: "总奖励 ↑", dec: 3 },
+      { key: "rgb_res_flow", label: "2D残差流", dec: 2, unit: "px", noBest: true },
+    ];
+  } else {
+    const metricDefs = [
+      { key: "psnr_db", label: "PSNR ↑", dec: 2, unit: "dB" },
+      { key: "ssim", label: "SSIM ↑", dec: 3 },
+      { key: "lpips", label: "LPIPS ↓", dec: 3, lower: true },
+      { key: "score_meta_view", label: "新视角 ↑", dec: 3 },
+      { key: "reward_general", label: "HPS ↑", dec: 3 },
+      { key: "reward_total", label: "总奖励 ↑", dec: 3 },
+    ];
+    const hasMvcs = baseVisible.some(mk => cur.models[mk]?.metrics?.mvcs8_5 != null);
+    const hasPhys = baseVisible.some(mk => cur.models[mk]?.metrics?.r_flow_align != null);
+    const hasFlow = baseVisible.some(mk => cur.models[mk]?.metrics?.rgb_res_flow != null);
+
+    const extraDefs = [];
+    if (hasMvcs) extraDefs.push({ key: "mvcs8_5", label: "MVCS(5%) ↑", dec: 1, unit: "%" });
+    if (hasPhys) extraDefs.push({ key: "r_flow_align", label: "4D流一致 ↑", dec: 3 });
+    if (hasFlow) extraDefs.push({ key: "rgb_res_flow", label: "2D光流", dec: 2, unit: "px" });
+    cardMetricDefs = [...metricDefs, ...extraDefs];
+  }
 
   const bestMap = {};
   if (ds.type === "metrics") {
     cardMetricDefs.forEach(def => {
-      const vals = visibleModels.map(mk => cur.models[mk]?.metrics?.[def.key]).filter(v => v != null);
+      if (def.noBest) return;
+      const vals = baseVisible.map(mk => cur.models[mk]?.metrics?.[def.key]).filter(v => v != null);
       if (vals.length >= 2) bestMap[def.key] = def.lower ? Math.min(...vals) : Math.max(...vals);
     });
   }
 
   const colClass = visibleModels.length <= 2 ? "cols-2" : (visibleModels.length === 3 ? "cols-3" : "cols-4");
-  const cardsHtml = visibleModels.map(mk => {
+  const blindLetters = ["A", "B", "C", "D"];
+  const cardsHtml = visibleModels.map((mk, idx) => {
     const meta = DATA.models_meta[mk];
     const entry = cur.models[mk];
     let bodyHtml = "";
-    if (ds.type === "metrics") {
+    if (isBlind) {
+      bodyHtml = `<div class="vnote" style="color:var(--muted);">盲看模式中（指标已隐藏）</div>`;
+    } else if (ds.type === "metrics") {
       const m = entry.metrics || {};
       const cells = cardMetricDefs.map(def => {
         const v = m[def.key];
@@ -689,22 +870,31 @@ function renderViewer() {
         const txt = v == null ? "—" : `${Number(v).toFixed(def.dec)}${def.unit || ""}`;
         return `<div class="mcell ${isBest ? "best" : ""}"><div class="mk">${def.label}</div><div class="mv">${txt}</div></div>`;
       }).join("");
-      let humanBar = "";
+      let noteBars = "";
+      if (isB32Cmp && m.rgb_global_flow != null) {
+        noteBars += `<div class="vnote" style="color:var(--muted);">2D 全局镜头光流：<b style="color:var(--text);">${Number(m.rgb_global_flow).toFixed(4)} px</b></div>`;
+      }
       if (m.human) {
         const tags = (m.human.tags || []).length ? ` · 标签: ${m.human.tags.join(", ")}` : "";
-        humanBar = `<div class="vnote">人眼盲评：运动 <b>${m.human.motion}</b> / 几何 <b>${m.human.geometry}</b> / 综合 <b>${m.human.overall}</b>${tags}</div>`;
+        noteBars += `<div class="vnote">人眼盲评：运动 <b>${m.human.motion}</b> / 几何 <b>${m.human.geometry}</b> / 综合 <b>${m.human.overall}</b>${tags}</div>`;
       }
-      bodyHtml = `<div class="vmetrics">${cells}</div>${humanBar}`;
+      bodyHtml = `<div class="vmetrics">${cells}</div>${noteBars}`;
     } else {
       const st = entry.status ? `<span class="status-tag">${entry.status}</span>` : "";
       const note = entry.note || (STATE.occMode === "fixed" ? "固定机位 81 帧遮挡再现对照（0–80 帧）" : "");
       bodyHtml = `<div class="vnote">${st}${note}</div>`;
     }
+    const headTitle = isBlind
+      ? `<span class="cdot" style="background:#64748b"></span>候选模型 ${blindLetters[idx] || (idx + 1)}`
+      : `<span class="cdot" style="background:${meta.color}"></span>${meta.label}`;
+    const openLink = isBlind
+      ? `<span style="font-size:11.5px;color:var(--muted);">盲看中</span>`
+      : `<a href="${entry.video}" target="_blank" style="font-size:11.5px;color:var(--muted);">独立打开 ↗</a>`;
     return `
       <div class="vcard">
         <div class="vhead">
-          <div class="vtitle"><span class="cdot" style="background:${meta.color}"></span>${meta.label}</div>
-          <a href="${entry.video}" target="_blank" style="font-size:11.5px;color:var(--muted);">独立打开 ↗</a>
+          <div class="vtitle">${headTitle}</div>
+          ${openLink}
         </div>
         <div class="vwrap">
           <video class="sync-vid" src="${entry.video}" loop muted playsinline autoplay preload="auto"></video>
@@ -718,7 +908,13 @@ function renderViewer() {
   if (cur.subject_motion_zh) zhMeta.push(`<span><strong>预期主体动作：</strong>${cur.subject_motion_zh}</span>`);
   if (cur.scene_zh) zhMeta.push(`<span><strong>遮挡场景：</strong>${cur.scene_zh}</span>`);
 
+  const topBlock = isB32Cmp ? renderBatch32CompareSummary() : "";
+  const blindBtn = isB32Cmp
+    ? `<button class="btn ${STATE.b32Blind ? "active" : ""}" onclick="STATE.b32Blind=!STATE.b32Blind;if(STATE.b32Blind)STATE.b32MetricsOpen=false;render()">${STATE.b32Blind ? "退出盲看（揭晓）" : "盲看模式"}</button>`
+    : "";
+
   return `
+    ${topBlock}
     <div class="viewer-layout">
       <aside class="sidebar">
         ${filterBar}
@@ -748,12 +944,13 @@ function renderViewer() {
           <button class="btn" onclick="restartVids()">同步重播 (R)</button>
           <button class="btn ${STATE.rate === 0.5 ? "active" : ""}" onclick="setRate(0.5)">0.5×</button>
           <button class="btn ${STATE.rate === 1.0 ? "active" : ""}" onclick="setRate(1.0)">1.0×</button>
+          ${blindBtn}
           <input id="masterScrub" class="scrubber" type="range" min="0" max="1000" value="0" oninput="seekAll(this.value)">
           <span id="timeTxt" class="time-txt">0.0s / 5.0s</span>
         </div>
 
         <div class="vgrid ${colClass}">${cardsHtml}</div>
-        ${renderTrainingStrip(visibleModels)}
+        ${isBlind ? "" : renderTrainingStrip(baseVisible)}
         <div class="footnote">快捷键：<code>Space</code> 播放/暂停 · <code>R</code> 重播 · <code>← / →</code> 切组</div>
       </section>
     </div>
@@ -791,7 +988,7 @@ function toggleCustomModel(mk) {
     STATE.customModels.push(mk);
   }
   // Keep logical order
-  const order = ["wan-base", "da350", "aeon50", "da3100", "aeon100", "aeon150", "aeon-b32-40"];
+  const order = ["wan-base", "da350", "aeon50", "da3100", "aeon100", "aeon150", "da3-b32-40", "aeon-b32-40"];
   STATE.customModels.sort((a, b) => order.indexOf(a) - order.indexOf(b));
   render();
 }
