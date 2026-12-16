@@ -177,6 +177,25 @@
   td.wtl-tie { color: var(--muted); }
   .summary-collapse-card { margin-bottom: 14px; }
   .summary-collapse-card .card-head-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .heatmap-frame {
+    background: #ffffff; border: 1px solid var(--border); border-radius: 10px;
+    padding: 8px; overflow: hidden; cursor: zoom-in; transition: border-color 0.15s;
+  }
+  .heatmap-frame:hover { border-color: #06b6d4; }
+  .heatmap-frame img { width: 100%; height: auto; display: block; border-radius: 6px; }
+  .quick-picks { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; font-size: 12px; color: var(--muted); }
+  .pick-btn {
+    border: 1px solid rgba(6,182,212,0.38); background: rgba(6,182,212,0.10); color: #67e8f9;
+    border-radius: 999px; padding: 3px 10px; font-size: 11.5px; font-weight: 600; cursor: pointer; transition: all 0.12s;
+  }
+  .pick-btn:hover { background: rgba(6,182,212,0.22); border-color: #22d3ee; color: #fff; }
+  .vcard.highlight-new { border-color: rgba(6,182,212,0.55); box-shadow: 0 0 0 1px rgba(6,182,212,0.18); }
+  .lightbox-backdrop {
+    position: fixed; inset: 0; z-index: 200; background: rgba(6, 9, 15, 0.90);
+    backdrop-filter: blur(6px); display: flex; align-items: center; justify-content: center; padding: 20px; cursor: zoom-out;
+  }
+  .lightbox-inner { max-width: 96vw; max-height: 94vh; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; cursor: default; }
+  .lightbox-inner img { max-width: 96vw; max-height: 88vh; border-radius: 10px; background: #fff; padding: 6px; box-shadow: 0 20px 60px rgba(0,0,0,0.65); }
 
   .loading { text-align: center; padding: 60px 20px; color: var(--muted); font-size: 14px; }
   .footnote { font-size: 12px; color: var(--muted); margin-top: 10px; line-height: 1.6; }
@@ -188,7 +207,7 @@
     <div class="brand-row">
       <div class="brand-title">
         <span>World-R1 × AEON 4DGS</span>
-        <span class="brand-pill">332 视频 · 全指标对照</span>
+        <span class="brand-pill">356 视频 · 全指标对照</span>
       </div>
       <div class="brand-meta" id="headerMeta">Wan2.1-1.3B · 832×480 · 81帧 16fps · 50步 CFG 5</div>
     </div>
@@ -205,11 +224,12 @@ let DATA = null;
 
 const TABS = [
   { id: "overview", label: "总览" },
+  { id: "vbench30", label: "★ VBench-30 新方案 (4路对比)" },
+  { id: "batch32", label: "Step 40 · 8×4 (旧方法 3路)" },
   { id: "step50", label: "Step 50 (AEON/Wan/DA3)" },
   { id: "step100", label: "Step 100 (AEON/Wan/DA3)" },
-  { id: "batch32", label: "Step 40 · 8×4 (AEON/Wan/DA3)" },
   { id: "evolution", label: "AEON 演进 (0→150)" },
-  { id: "custom", label: "8 模型自由对比" },
+  { id: "custom", label: "9 模型自由对比" },
   { id: "occlusion", label: "遮挡专项 (17组)" },
 ];
 
@@ -219,9 +239,13 @@ const STATE = {
   step50Subset: "reg36",      // reg36 | dyn12
   splitFilter: "all",         // all | dynamic | regular
   occMode: "moving",          // moving | fixed
-  customModels: ["wan-base", "da3-b32-40", "aeon-b32-40", "aeon100"],
+  customModels: ["wan-base", "da3-b32-40", "aeon-b32-40", "vbench-30"],
   b32MetricsOpen: true,
   b32Blind: false,
+  vbHeatmapOpen: true,
+  vbMetricsOpen: true,
+  vbBlind: false,
+  lightboxImg: null,
   selectedCaseId: null,
   search: "",
   playing: true,
@@ -289,16 +313,24 @@ const TRAINING_RECIPES = {
   },
   "aeon-b32-40": {
     geometry: "AEON 动态 4DGS（直收 Latent，无 DA3）",
-    reward: "重建 + 新视角 + 轨迹 + HPS",
+    reward: "重建 + 新视角 + 轨迹 + HPS（原方法）",
     steps: "1→40 轮 · 8×4=32段/步 (1280 段)",
     lora: "r=32, α=64",
     dataset: "enhanced/train (320 提示词)",
-    short: "AEON 4DGS (Latent) · 8×4/步 · 40 轮 (r32)",
+    short: "AEON 4DGS 原奖励 · 8×4/步 · 40 轮 EMA (r32)",
+  },
+  "vbench-30": {
+    geometry: "AEON 动态 4DGS（抗压扁 + 动静分离）",
+    reward: "VBench-First（MUSIQ + DINO×RAFT 门控 + 4D 几何 + HPS）",
+    steps: "1→30 轮 EMA · 8×4=32段/步 (960 段)",
+    lora: "r=32, α=64",
+    dataset: "enhanced/train (每步 4 动态 + 4 常规)",
+    short: "AEON 4DGS + VBench-First 新奖励 · 8×4 · 30 轮 EMA (r32)",
   },
 };
 
 function renderTrainingTable() {
-  const order = ["wan-base", "da350", "aeon50", "da3100", "aeon100", "aeon150", "da3-b32-40", "aeon-b32-40"];
+  const order = ["wan-base", "da350", "aeon50", "da3100", "aeon100", "aeon150", "da3-b32-40", "aeon-b32-40", "vbench-30"];
   const rows = order.map(k => {
     const m = DATA.models_meta[k];
     const r = TRAINING_RECIPES[k];
@@ -445,6 +477,14 @@ function renderOverview() {
     <div class="card">
       <h2>对照组直达</h2>
       <div class="jump-grid" style="margin-top:0;">
+        <div class="jump-card" onclick="setTab('vbench30')" style="border-color:rgba(6,182,212,0.68);background:rgba(6,182,212,0.08);">
+          <div class="jt" style="color:#22d3ee;">★ VBench-30 新方案：4 路对照 + 热力图 →</div>
+          <div class="jd">VBench-30 / AEON-40(原) / DA3-40(原) / Wan · 24/24 同噪声 · VBench 全 8 维</div>
+        </div>
+        <div class="jump-card" onclick="setTab('batch32')" style="border-color:rgba(16,185,129,0.55);">
+          <div class="jt" style="color:#34d399;">Step 40 · 8×4（旧方法 3 路）→</div>
+          <div class="jd">r32 · 32 段/步 · 24/24 同噪声 · AEON-40 / DA3-40 / Wan</div>
+        </div>
         <div class="jump-card" onclick="setTab('step50')">
           <div class="jt">Step 50：AEON / Wan / DA3 →</div>
           <div class="jd">r16 · 常规 36 例 + 动态 12 例</div>
@@ -452,10 +492,6 @@ function renderOverview() {
         <div class="jump-card" onclick="setTab('step100')">
           <div class="jt">Step 100：AEON / Wan / DA3 →</div>
           <div class="jd">r32 · 常规 12 + 动态 12（含 MVCS）</div>
-        </div>
-        <div class="jump-card" onclick="setTab('batch32')" style="border-color:rgba(16,185,129,0.55);">
-          <div class="jt" style="color:#34d399;">★ Step 40 · 8×4：AEON-40 / DA3-40 / Wan →</div>
-          <div class="jd">r32 · 32 段/步 · 24/24 同噪声 · 指标总表 + 三路对照</div>
         </div>
         <div class="jump-card" onclick="setTab('evolution')">
           <div class="jt">AEON 演进：Wan → 50 → 100 → 150 →</div>
@@ -537,6 +573,16 @@ function getActiveDataset() {
       cases: base,
       models: ["wan-base", "da3100", "aeon100"],
       deltaPair: ["aeon100", "da3100"],
+      type: "metrics",
+    };
+  }
+  if (STATE.tab === "vbench30") {
+    const base = DATA.heldout24.filter(c => STATE.splitFilter === "all" || c.split === STATE.splitFilter);
+    return {
+      cases: base,
+      models: ["wan-base", "da3-b32-40", "aeon-b32-40", "vbench-30"],
+      deltaPair: ["vbench-30", "aeon-b32-40"],
+      deltaMetric: "vbench_q6_mean",
       type: "metrics",
     };
   }
@@ -703,10 +749,162 @@ function renderBatch32CompareSummary() {
   `;
 }
 
+function renderVBench30Summary() {
+  const splitKey = STATE.splitFilter === "all" ? "all24_6models"
+                 : STATE.splitFilter === "regular" ? "reg12_6models" : "dyn12_6models";
+  const splitName = STATE.splitFilter === "all" ? "全部 24 例（常规 12 + 动态 12）"
+                  : STATE.splitFilter === "regular" ? "常规 12 例" : "动态 12 例";
+  const subset = DATA.heldout24.filter(c => STATE.splitFilter === "all" || c.split === STATE.splitFilter);
+  const sumTbl = DATA.summaries[splitKey];
+  const models = ["wan-base", "da3-b32-40", "aeon-b32-40", "vbench-30"];
+
+  const defs = [
+    { key: "imaging_quality", label: "VBench Imaging Quality (MUSIQ) ↑", dec: 4 },
+    { key: "aesthetic_quality", label: "VBench Aesthetic Quality (LAION) ↑ [未入训]", dec: 4 },
+    { key: "reward_general", label: "HPSv2.1 画质/对齐 (同匹配帧) ↑", dec: 4 },
+    { key: "subject_consistency", label: "VBench Subject Consistency (DINO) ↑", dec: 4 },
+    { key: "background_consistency", label: "VBench Background Consistency (CLIP) ↑ [未入训]", dec: 4 },
+    { key: "motion_smoothness", label: "VBench Motion Smoothness (AMT) ↑ [未入训]", dec: 4 },
+    { key: "temporal_flickering", label: "VBench Temporal Flickering ↑ [未入训]", dec: 4 },
+    { key: "vbench_q6_mean", label: "VBench 6 维质量均值 ↑", dec: 4 },
+    { key: "dynamic_degree", label: "VBench Dynamic Degree (官方 0/1) ↑", dec: 4 },
+    { key: "raft_dyn_mean", label: "VBench RAFT 连续动态幅值 (px)", dec: 2, noBest: true },
+    { key: "rgb_res_flow", label: "2D 残差光流 Top10% (px)", dec: 2, noBest: true },
+    { key: "overall_consistency", label: "VBench Overall Consistency (ViCLIP) ↑ [未入训]", dec: 4 },
+  ];
+
+  const headers = models.map(k => {
+    const m = DATA.models_meta[k];
+    return `<th><span class="cdot" style="background:${m.color};margin-right:5px;"></span>${m.label}</th>`;
+  }).join("");
+
+  const rows = defs.map(def => {
+    const vals = models.map(k => sumTbl[k]?.[def.key] ?? null);
+    const valid = vals.filter(v => v !== null && v !== undefined);
+    const bestVal = (!def.noBest && valid.length) ? Math.max(...valid) : null;
+    const cells = vals.map(v => {
+      const isBest = bestVal !== null && v !== null && v !== undefined && Math.abs(v - bestVal) < 1e-6;
+      const txt = v === null || v === undefined ? "—" : Number(v).toFixed(def.dec);
+      return `<td class="${isBest ? "best" : ""}">${txt}</td>`;
+    }).join("");
+
+    const pairs = [
+      ["vbench-30", "wan-base"],
+      ["vbench-30", "aeon-b32-40"],
+      ["vbench-30", "da3-b32-40"],
+    ];
+    const wtlCells = pairs.map(([a, b]) => {
+      const r = calcWTL(subset, a, b, def.key, false);
+      const cls = def.noBest ? "wtl-tie" : (r.w > r.l ? "wtl-pos" : (r.w < r.l ? "wtl-neg" : "wtl-tie"));
+      return `<td class="${cls}">${r.text}</td>`;
+    }).join("");
+
+    return `<tr><td>${def.label}</td>${cells}${wtlCells}</tr>`;
+  }).join("");
+
+  const heatmapBody = STATE.vbHeatmapOpen ? `
+    <div class="common-bar" style="border-color:rgba(6,182,212,0.45);">
+      <span><b style="color:#22d3ee;">严格同条件：</b>VBench-30 与原方法 AEON-40 / DA3-40 <b>24/24 初始噪声与相机轨迹比特级一致</b></span>
+      <span><b style="color:#4ade80;">未入训维度全线上升：</b>LAION 美学 (0.6068 / 动态 0.6464) 与 VBench 6 维均值 (0.8772 / 动态 0.8860) 均登顶 7 模型第 1</span>
+      <span><b>动静分场合：</b>动态 12 组 RAFT 5.00 px（官方 Dynamic 0.2500，Wan 的 3×），常规 12 组稳在 3.60 px（动/静比 1.39×）</span>
+    </div>
+    <div class="heatmap-frame" onclick="openLightbox('assets/vbench_7models_step30.png')" title="点击全屏放大查看高清原图">
+      <img src="assets/vbench_7models_step30.png" alt="7 模型 × 24 组留出集 VBench 数据热力图" loading="eager">
+    </div>
+    <div class="quick-picks">
+      <span>推荐优先抽看样例：</span>
+      <button class="pick-btn" onclick="jumpPick('dynamic-075')">dynamic-075（RAFT 0.73→11.56 px · 美学 0.697）</button>
+      <button class="pick-btn" onclick="jumpPick('dynamic-050')">dynamic-050（RAFT 0.13→10.57 px）</button>
+      <button class="pick-btn" onclick="jumpPick('dynamic-092')">dynamic-092（RAFT 7.51→11.02 px）</button>
+      <button class="pick-btn" onclick="jumpPick('dynamic-282')">dynamic-282（RAFT 0.56→6.63 px · 美学 0.672）</button>
+      <button class="pick-btn" onclick="jumpPick('regular-004')">regular-004（外滩抗崩：DINO 0.9788 vs DA3 0.7747）</button>
+    </div>
+  ` : "";
+
+  const tableBody = STATE.vbMetricsOpen ? `
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>评测维度</th>
+            ${headers}
+            <th>新30轮 vs Wan<br><span style="font-weight:400;font-size:11px;color:var(--muted);">胜 / 平 / 负</span></th>
+            <th>新30轮 vs AEON-40<br><span style="font-weight:400;font-size:11px;color:var(--muted);">胜 / 平 / 负</span></th>
+            <th>新30轮 vs DA3-40<br><span style="font-weight:400;font-size:11px;color:var(--muted);">胜 / 平 / 负</span></th>
+          </tr>
+        </thead>
+        <tbody>${rows}</tbody>
+      </table>
+    </div>
+    <div class="footnote" style="margin-top:8px;">注：标注 <code>[未入训]</code> 的 5 项指标（LAION 美学、CLIP 背景、AMT 运动平滑、Temporal Flickering、ViCLIP 语义对齐）完全未进入 VBench-30 训练奖励，仅用于防过拟合盲验。当前为 40 轮训练中的第 30 轮 EMA 提前验收。</div>
+  ` : "";
+
+  return `
+    <div class="card summary-collapse-card" style="border-color:rgba(6,182,212,0.4);">
+      <h2 style="margin-bottom:${STATE.vbHeatmapOpen ? "10px" : "0"};">
+        <span>7 模型 × 24 组 VBench 数据热力图（AEON-4D-VBench Step 30 EMA 提前验收）</span>
+        <div class="card-head-actions">
+          <button class="btn" onclick="openLightbox('assets/vbench_7models_step30.png')">全屏放大 🔍</button>
+          <a class="btn" href="assets/vbench_7models_step30.png" target="_blank">新窗口原图 ↗</a>
+          <button class="btn" onclick="STATE.vbHeatmapOpen=!STATE.vbHeatmapOpen;render()">${STATE.vbHeatmapOpen ? "收起热力图 ▲" : "展开热力图 ▼"}</button>
+        </div>
+      </h2>
+      ${heatmapBody}
+    </div>
+    <div class="card summary-collapse-card">
+      <h2 style="margin-bottom:${STATE.vbMetricsOpen ? "10px" : "0"};">
+        <span>4 模型 VBench 全指标交互表（新方法 30 轮 vs 原方法 40 轮 vs Wan 基线）· ${splitName}</span>
+        <div class="card-head-actions">
+          <div class="seg-bar">
+            <button class="seg-btn ${STATE.splitFilter === "all" ? "active" : ""}" onclick="STATE.splitFilter='all';render()">全部 24</button>
+            <button class="seg-btn ${STATE.splitFilter === "regular" ? "active" : ""}" onclick="STATE.splitFilter='regular';render()">常规 12</button>
+            <button class="seg-btn ${STATE.splitFilter === "dynamic" ? "active" : ""}" onclick="STATE.splitFilter='dynamic';render()">动态 12</button>
+          </div>
+          <button class="btn" onclick="STATE.vbMetricsOpen=!STATE.vbMetricsOpen;render()">${STATE.vbMetricsOpen ? "收起指标表 ▲" : "展开指标表 ▼"}</button>
+        </div>
+      </h2>
+      ${tableBody}
+    </div>
+  `;
+}
+
+function openLightbox(src) {
+  STATE.lightboxImg = src;
+  renderLightbox();
+}
+function closeLightbox() {
+  STATE.lightboxImg = null;
+  renderLightbox();
+}
+function renderLightbox() {
+  let el = document.getElementById("lightboxRoot");
+  if (!el) {
+    el = document.createElement("div");
+    el.id = "lightboxRoot";
+    document.body.appendChild(el);
+  }
+  if (!STATE.lightboxImg) {
+    el.innerHTML = "";
+    return;
+  }
+  el.innerHTML = `
+    <div class="lightbox-backdrop" onclick="closeLightbox()">
+      <div class="lightbox-inner" onclick="event.stopPropagation()">
+        <div style="display:flex;gap:8px;">
+          <a class="btn" href="${STATE.lightboxImg}" target="_blank">新标签页打开原图 ↗</a>
+          <button class="btn primary" onclick="closeLightbox()">关闭 (Esc)</button>
+        </div>
+        <img src="${STATE.lightboxImg}" alt="高清数据热力图">
+      </div>
+    </div>
+  `;
+}
+
 function renderViewer() {
   const ds = getActiveDataset();
   const isB32Cmp = STATE.tab === "batch32";
-  const isBlind = isB32Cmp && STATE.b32Blind;
+  const isVb30Cmp = STATE.tab === "vbench30";
+  const isBlind = (isB32Cmp && STATE.b32Blind) || (isVb30Cmp && STATE.vbBlind);
   let cases = ds.cases;
   const q = STATE.search.trim().toLowerCase();
   if (q) {
@@ -753,9 +951,10 @@ function renderViewer() {
       const b = c.models[ds.deltaPair[1]]?.metrics?.[dm];
       if (a != null && b != null) {
         const d = a - b;
-        const unit = dm === "psnr_db" ? "dB" : (dm === "reward_total" ? " 总" : " HPS");
+        const unit = dm === "psnr_db" ? "dB" : (dm === "reward_total" ? " 总" : (dm === "vbench_q6_mean" ? " q6" : " HPS"));
         const dec = dm === "psnr_db" ? 1 : (dm === "reward_total" ? 2 : 3);
-        const tip = isB32Cmp ? ' title="AEON-40 − DA3-40 总奖励差"' : "";
+        const tip = isB32Cmp ? ' title="AEON-40 − DA3-40 总奖励差"'
+                  : (isVb30Cmp ? ' title="VBench-30 − AEON-40 VBench 6维均值差"' : "");
         badge = `<span class="tag-mini ${d >= 0 ? "pos" : "neg"}"${tip}>${d >= 0 ? "+" : ""}${d.toFixed(dec)}${unit}</span>`;
       }
     } else if (c.scene_zh || c.scene) {
@@ -772,7 +971,7 @@ function renderViewer() {
   // Optional custom model checkboxes or batch32 summary strip
   let customBar = "";
   if (STATE.tab === "custom") {
-    const allM = ["wan-base", "da350", "aeon50", "da3100", "aeon100", "aeon150", "da3-b32-40", "aeon-b32-40"];
+    const allM = ["wan-base", "da350", "aeon50", "da3100", "aeon100", "aeon150", "da3-b32-40", "aeon-b32-40", "vbench-30"];
     customBar = `<div class="model-checks">
       <span style="font-size:12px;color:var(--muted);margin-right:4px;">选择同屏模型：</span>
       ${allM.map(mk => {
@@ -782,8 +981,9 @@ function renderViewer() {
       }).join("")}
     </div>`;
   } else if (isBlind) {
+    const blindColsTxt = isVb30Cmp ? "四列顺序（A / B / C / D）" : "三列顺序（A / B / C）";
     customBar = `<div class="common-bar" style="margin-bottom:0;border-color:rgba(245,158,11,0.5);">
-      <span><b style="color:#fbbf24;">盲看模式已开启：</b>已隐藏模型名与指标，并按当前样例随机打乱三列顺序（A / B / C），便于无偏肉眼评估；点击下方「退出盲看」即刻揭晓。</span>
+      <span><b style="color:#fbbf24;">盲看模式已开启：</b>已隐藏模型名、热力图与指标，并按当前样例随机打乱${blindColsTxt}，便于无偏肉眼评估；点击下方「退出盲看」即刻揭晓。</span>
     </div>`;
   }
 
@@ -792,7 +992,19 @@ function renderViewer() {
   const visibleModels = isBlind ? blindShuffle(cur.id, baseVisible) : baseVisible;
 
   let cardMetricDefs;
-  if (isB32Cmp) {
+  if (isVb30Cmp) {
+    cardMetricDefs = [
+      { key: "imaging_quality", label: "MUSIQ ↑", dec: 3 },
+      { key: "aesthetic_quality", label: "LAION美学 ↑", dec: 3 },
+      { key: "reward_general", label: "HPSv2.1 ↑", dec: 3 },
+      { key: "subject_consistency", label: "DINO主体 ↑", dec: 4 },
+      { key: "background_consistency", label: "CLIP背景 ↑", dec: 4 },
+      { key: "motion_smoothness", label: "AMT平滑 ↑", dec: 4 },
+      { key: "temporal_flickering", label: "抗闪烁 ↑", dec: 4 },
+      { key: "overall_consistency", label: "ViCLIP对齐 ↑", dec: 3 },
+      { key: "vbench_q6_mean", label: "VBench 6维 ↑", dec: 4 },
+    ];
+  } else if (isB32Cmp) {
     cardMetricDefs = [
       { key: "psnr_db", label: "PSNR ↑", dec: 2, unit: "dB" },
       { key: "ssim", label: "SSIM ↑", dec: 3 },
@@ -816,11 +1028,17 @@ function renderViewer() {
     const hasMvcs = baseVisible.some(mk => cur.models[mk]?.metrics?.mvcs8_5 != null);
     const hasPhys = baseVisible.some(mk => cur.models[mk]?.metrics?.r_flow_align != null);
     const hasFlow = baseVisible.some(mk => cur.models[mk]?.metrics?.rgb_res_flow != null);
+    const hasVbench = baseVisible.some(mk => cur.models[mk]?.metrics?.vbench_q6_mean != null);
 
     const extraDefs = [];
+    if (hasVbench) {
+      extraDefs.push({ key: "vbench_q6_mean", label: "VBench 6维 ↑", dec: 4 });
+      extraDefs.push({ key: "aesthetic_quality", label: "LAION美学 ↑", dec: 3 });
+      extraDefs.push({ key: "raft_dyn_mean", label: "RAFT动态", dec: 2, unit: "px", noBest: true });
+    }
     if (hasMvcs) extraDefs.push({ key: "mvcs8_5", label: "MVCS(5%) ↑", dec: 1, unit: "%" });
     if (hasPhys) extraDefs.push({ key: "r_flow_align", label: "4D流一致 ↑", dec: 3 });
-    if (hasFlow) extraDefs.push({ key: "rgb_res_flow", label: "2D光流", dec: 2, unit: "px" });
+    if (hasFlow) extraDefs.push({ key: "rgb_res_flow", label: "2D光流", dec: 2, unit: "px", noBest: true });
     cardMetricDefs = [...metricDefs, ...extraDefs];
   }
 
@@ -850,6 +1068,13 @@ function renderViewer() {
         return `<div class="mcell ${isBest ? "best" : ""}"><div class="mk">${def.label}</div><div class="mv">${txt}</div></div>`;
       }).join("");
       let noteBars = "";
+      if (isVb30Cmp && m.raft_dyn_mean != null) {
+        const dynBadge = m.dynamic_degree > 0.5
+          ? `<span class="tag-mini pos" style="margin-left:4px;">Dynamic=1</span>`
+          : `<span class="tag-mini" style="margin-left:4px;">Dynamic=0</span>`;
+        const resTxt = m.rgb_res_flow != null ? ` · 2D残差流 <b style="color:var(--text);">${Number(m.rgb_res_flow).toFixed(2)} px</b>` : "";
+        noteBars += `<div class="vnote" style="color:var(--muted);">RAFT 连续动态：<b style="color:var(--text);">${Number(m.raft_dyn_mean).toFixed(2)} px</b>${dynBadge}${resTxt}</div>`;
+      }
       if (isB32Cmp && m.rgb_global_flow != null) {
         noteBars += `<div class="vnote" style="color:var(--muted);">2D 全局镜头光流：<b style="color:var(--text);">${Number(m.rgb_global_flow).toFixed(4)} px</b></div>`;
       }
@@ -869,8 +1094,9 @@ function renderViewer() {
     const openLink = isBlind
       ? `<span style="font-size:11.5px;color:var(--muted);">盲看中</span>`
       : `<a href="${entry.video}" target="_blank" style="font-size:11.5px;color:var(--muted);">独立打开 ↗</a>`;
+    const highlightCls = (!isBlind && mk === "vbench-30") ? " highlight-new" : "";
     return `
-      <div class="vcard">
+      <div class="vcard${highlightCls}">
         <div class="vhead">
           <div class="vtitle">${headTitle}</div>
           ${openLink}
@@ -887,10 +1113,13 @@ function renderViewer() {
   if (cur.subject_motion_zh) zhMeta.push(`<span><strong>预期主体动作：</strong>${cur.subject_motion_zh}</span>`);
   if (cur.scene_zh) zhMeta.push(`<span><strong>遮挡场景：</strong>${cur.scene_zh}</span>`);
 
-  const topBlock = isB32Cmp ? renderBatch32CompareSummary() : "";
+  const topBlock = isB32Cmp ? renderBatch32CompareSummary()
+                 : (isVb30Cmp && !isBlind ? renderVBench30Summary() : "");
   const blindBtn = isB32Cmp
     ? `<button class="btn ${STATE.b32Blind ? "active" : ""}" onclick="STATE.b32Blind=!STATE.b32Blind;if(STATE.b32Blind)STATE.b32MetricsOpen=false;render()">${STATE.b32Blind ? "退出盲看（揭晓）" : "盲看模式"}</button>`
-    : "";
+    : (isVb30Cmp
+      ? `<button class="btn ${STATE.vbBlind ? "active" : ""}" onclick="STATE.vbBlind=!STATE.vbBlind;render()">${STATE.vbBlind ? "退出盲看（揭晓）" : "4 路盲看模式"}</button>`
+      : "");
 
   return `
     ${topBlock}
@@ -942,6 +1171,15 @@ function selectCase(id) {
   render();
 }
 
+function jumpPick(id) {
+  STATE.splitFilter = "all";
+  selectCase(id);
+  requestAnimationFrame(() => {
+    const st = document.querySelector(".stage");
+    if (st) st.scrollIntoView({ behavior: "smooth", block: "start" });
+  });
+}
+
 function stepCase(delta) {
   const ds = getActiveDataset();
   if (!ds) return;
@@ -967,7 +1205,7 @@ function toggleCustomModel(mk) {
     STATE.customModels.push(mk);
   }
   // Keep logical order
-  const order = ["wan-base", "da350", "aeon50", "da3100", "aeon100", "aeon150", "da3-b32-40", "aeon-b32-40"];
+  const order = ["wan-base", "da350", "aeon50", "da3100", "aeon100", "aeon150", "da3-b32-40", "aeon-b32-40", "vbench-30"];
   STATE.customModels.sort((a, b) => order.indexOf(a) - order.indexOf(b));
   render();
 }
@@ -1022,6 +1260,7 @@ function render() {
 }
 
 document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && STATE.lightboxImg) { closeLightbox(); return; }
   if (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA") return;
   if (STATE.tab === "overview") return;
   if (e.code === "Space") { e.preventDefault(); togglePlay(); }
